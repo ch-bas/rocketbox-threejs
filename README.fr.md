@@ -188,7 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` vaut `'high'`, `'mid'` (par défaut), `'low'` ou `'full'`. `loadAvatar` accepte aussi une URL simple (`'/avatars/Female_Adult_01.full.glb'`) et, en option, votre propre `GLTFLoader`, sur lequel le décodeur meshopt doit être défini.
+`lod` vaut `'high'`, `'mid'` (par défaut), `'low'` ou `'full'`. Utilisez un `id` non vide. Une requête sur `baseUrl` reste à la fin de l'URL du fichier. `loadAvatar` accepte aussi une URL simple (`/avatars/Female_Adult_01.full.glb`) et optionnellement votre propre instance de `GLTFLoader`, qui doit avoir le décodeur meshopt configuré.
 
 ### Appliquer une blendshape
 
@@ -358,8 +358,7 @@ out/report.json           tailles, triangles, os, blendshapes, textures, échecs
 
 Les vignettes de la release sont posées : `node scripts/readme-images.mjs thumbs` rend chaque avatar sans fenêtre dans le clip `idle_breathe` (Playwright et un GPU, environ 20 s pour les 115) dans `out/thumbs-posed/<Name>.webp`, en 256 x 144 comme les aperçus qu’elles remplacent. `npm run package` les emballe quand elles existent et refuse s’il manque un avatar ; la démo les affiche aussi.
 
-`npm run package` (`pipeline/package.mjs`) écrit ensuite `out/release/` : une archive par niveau, l’archive des miniatures, l’archive des animations et `index.json` (voir [Téléchargement](#téléchargement)). Il refuse un ensemble incomplet : un rapport contenant des échecs, un nombre d’avatars différent de celui de `pipeline/avatars.json`, des avatars compilés avec des jeux `--morphs` différents, ou des fichiers de clips manquants ou qui ne correspondent pas à `out/animations/index.json` (voir les étapes d’animation ci-dessous). `--allow-partial` force l’empaquetage malgré tout.
-
+`npm run package` (`pipeline/package.mjs`) écrit ensuite dans `out/release/` (ou `--out <dir>`) : une archive par niveau, l'archive des miniatures, l'archive des animations et `index.json` (voir [Téléchargement](#téléchargement)). Sans `out/thumbs-posed/`, il empaquette les aperçus upstream et affiche un avertissement. Il refuse les jeux incomplets : un rapport contenant des erreurs, un nombre d'avatars différent de `pipeline/avatars.json`, des avatars compilés avec des jeux `--morphs` différents, ou des fichiers de clip manquants ou ne correspondant pas à `out/animations/index.json` (voir les étapes d'animation ci-dessous). `--allow-partial` empaquette quand même.
 Un avatar à la main dans Blender, pour les options que seul `convert.py` propose (`--alpha clip` pour des cheveux en alpha clipping, `--no-roughness` pour une rugosité uniforme) ; optimisez-le ensuite avec `--skip-blender` :
 
 ```bash

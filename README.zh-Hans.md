@@ -188,7 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` 可取 `'high'`、`'mid'`（默认）、`'low'` 或 `'full'`。`loadAvatar` 也接受普通 URL（`'/avatars/Female_Adult_01.full.glb'`），以及一个可选的、你自己的 `GLTFLoader`，它必须已设置 meshopt 解码器。
+`lod` 为 `'high'`、`'mid'`（默认）、`'low'` 或 `'full'`。请使用非空的 `id`。`baseUrl` 上的查询参数会保留在文件 URL 的末尾。`loadAvatar` 也接受简单的 URL（`/avatars/Female_Adult_01.full.glb`），并可选择传入你自己的 `GLTFLoader` 实例（必须已配置 meshopt 解码器）。
 
 ### 设置面部形态键
 
@@ -358,7 +358,7 @@ out/report.json           大小、三角形、骨骼、面部形态键、纹理
 
 发布版的缩略图是摆好姿势的：`node scripts/readme-images.mjs thumbs` 以无界面方式把每个虚拟形象渲染为 `idle_breathe` 动画中的姿势（需要 Playwright 和 GPU，全部 115 个约 20 秒），写入 `out/thumbs-posed/<Name>.webp`，尺寸与被替换的预览图相同，为 256 x 144。存在这些文件时，`npm run package` 会打包它们，缺少任何一个虚拟形象时则拒绝打包；演示页面也会显示它们。
 
-随后 `npm run package`（`pipeline/package.mjs`）会写入 `out/release/`：每个级别一个 zip、缩略图 zip、动画 zip 以及 `index.json`（见 [下载](#下载)）。它会拒绝不完整的集合：报告中有失败项、虚拟形象数量与 `pipeline/avatars.json` 不一致、虚拟形象使用了不同的 `--morphs` 集合构建，或者片段文件缺失、与 `out/animations/index.json` 不匹配（见下文的动画构建步骤）。使用 `--allow-partial` 可以强制打包。
+随后 `npm run package`（`pipeline/package.mjs`）会写入 `out/release/`（或 `--out <dir>`）：每个级别一个 zip、缩略图 zip、动画 zip 以及 `index.json`（参见 [下载](#下载)）。如果没有 `out/thumbs-posed/`，它会打包上游预览图并发出警告。它会拒绝不完整的集合：包含错误的报告、与 `pipeline/avatars.json` 不同的虚拟形象数量、使用不同 `--morphs` 集合构建的虚拟形象，或缺失或与 `out/animations/index.json` 不匹配的动画片段文件（参见下方的动画步骤）。`--allow-partial` 仍会进行打包。
 
 如需使用只有 `convert.py` 才有的选项（`--alpha clip` 用于 Alpha 裁剪的头发，`--no-roughness` 用于统一的粗糙度），可以在 Blender 中手动转换单个虚拟形象；然后用 `--skip-blender` 对其进行优化：
 

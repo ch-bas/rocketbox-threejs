@@ -188,8 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` değeri `'high'`, `'mid'` (varsayılan), `'low'` veya `'full'` olabilir. `loadAvatar` düz bir URL'yi de (`'/avatars/Female_Adult_01.full.glb'`) ve isteğe bağlı olarak kendi `GLTFLoader` örneğinizi de kabul eder; bu örnekte meshopt çözücüsünün ayarlanmış olması gerekir.
-
+`lod` değeri `'high'`, `'mid'` (varsayılan), `'low'` veya `'full'` olabilir. Boş olmayan bir `id` kullanın. `baseUrl` üzerindeki sorgu (query) dosya URL'sinin sonunda kalır. `loadAvatar` düz bir URL'yi de (`/avatars/Female_Adult_01.full.glb`) ve isteğe bağlı olarak kendi `GLTFLoader` örneğini kabul eder; bu örnekte `meshopt` çözücüsünün ayarlanmış olması gerekir.
 ### Yüz şekli ayarlama
 
 ```ts
@@ -358,7 +357,7 @@ out/report.json           boyutlar, üçgenler, kemikler, yüz şekilleri, dokul
 
 Sürümün küçük resimleri pozludur: `node scripts/readme-images.mjs thumbs` her avatarı `idle_breathe` klibiyle görünmez bir tarayıcıda işler (Playwright ve GPU, 115'inin tamamı için yaklaşık 20 s) ve `out/thumbs-posed/<Name>.webp` olarak, yerini aldığı önizlemeler gibi 256 x 144 boyutunda yazar. `npm run package` bunlar varsa bunları paketler, bir avatar eksikse reddeder; demo da bunları gösterir.
 
-Ardından `npm run package` (`pipeline/package.mjs`), `out/release/` klasörünü yazar: seviye başına bir zip, küçük resim zip'i, animasyon zip'i ve `index.json` (bkz. [Dosyaları indirme](#dosyaları-indirme)). Eksik bir seti paketlemeyi reddeder: hata içeren bir rapor, `pipeline/avatars.json` dosyasındakinden farklı sayıda avatar, farklı `--morphs` setleriyle derlenmiş avatarlar ya da eksik olan veya `out/animations/index.json` ile eşleşmeyen klip dosyaları (aşağıdaki animasyon adımlarına bakın). `--allow-partial` yine de paketler.
+Ardından `npm run package` (`pipeline/package.mjs`), `out/release/` klasörünü (veya `--out <dir>`) yazar: seviye başına bir zip, küçük resim zip'i, animasyon zip'i ve `index.json` (bkz. [Dosyaları indirme](#dosyaları-indirme)). `out/thumbs-posed/` olmadan, upstream önizlemeleri paketler ve uyarır. Eksik bir avatar varsa paketlemeyi reddeder: hata içeren bir rapor, `pipeline/avatars.json` dosyasındakından farklı sayıda avatar, farklı `--morphs` setleriyle derlenmiş avatarlar ya da eksik olan veya `out/animations/index.json` ile eşleşmeyen animasyon dosyaları (aşağıdaki animasyon adımlarına bakın). `--allow-partial` yine de paketler.
 
 Yalnızca `convert.py`'de bulunan seçenekler için (alfa kesmeli saç için `--alpha clip`, düz pürüzlülük için `--no-roughness`) tek bir avatarı Blender'da elle dönüştürüp ardından `--skip-blender` ile optimize edebilirsiniz:
 

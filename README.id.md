@@ -188,7 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` bernilai `'high'`, `'mid'` (bawaan), `'low'`, atau `'full'`. `loadAvatar` juga menerima URL biasa (`'/avatars/Female_Adult_01.full.glb'`) dan, secara opsional, `GLTFLoader` milik Anda sendiri, yang harus sudah diatur dengan decoder meshopt.
+`lod` bernilai `'high'`, `'mid'` (bawaan), `'low'`, atau `'full'`. Gunakan `id` yang tidak kosong. Kueri pada `baseUrl` tetap berada di akhir URL berkas. `loadAvatar` juga menerima URL sederhana (`/avatars/Female_Adult_01.full.glb`) dan secara opsional instans `GLTFLoader` milik Anda sendiri, yang harus sudah mengatur dekoder meshopt.
 
 ### Mengatur bentuk wajah
 
@@ -358,7 +358,7 @@ out/report.json           ukuran, segitiga, tulang, bentuk wajah, tekstur, kegag
 
 Thumbnail rilis berpose: `node scripts/readme-images.mjs thumbs` merender setiap avatar secara headless dengan klip `idle_breathe` (Playwright dan GPU, sekitar 20 s untuk ke-115 avatar) ke `out/thumbs-posed/<Name>.webp`, 256 x 144 seperti pratinjau yang digantikannya. `npm run package` memaketkannya bila ada dan menolak bila ada avatar yang tidak punya; demo juga menampilkannya.
 
-Selanjutnya `npm run package` (`pipeline/package.mjs`) menulis `out/release/`: satu zip per level, zip thumbnail, zip animasi, dan `index.json` (lihat [Unduhan](#unduhan)). Perintah ini menolak set yang tidak lengkap: laporan yang berisi kegagalan, jumlah avatar yang berbeda dari `pipeline/avatars.json`, avatar yang dibangun dengan set `--morphs` berbeda, atau berkas klip yang hilang atau tidak cocok dengan `out/animations/index.json` (lihat langkah animasi di bawah). `--allow-partial` tetap membuat paket.
+Selanjutnya `npm run package` (`pipeline/package.mjs`) menulis ke `out/release/` (atau `--out <dir>`): satu zip per level, zip thumbnail, zip animasi, dan `index.json` (lihat [Unduhan](#unduhan)). Tanpa `out/thumbs-posed/`, perintah ini mengemas pratinjau upstream dan memberi peringatan. Perintah ini menolak set yang tidak lengkap: laporan dengan kesalahan, jumlah avatar yang berbeda dari `pipeline/avatars.json`, avatar yang dibangun dengan set `--morphs` berbeda, atau berkas klip yang hilang maupun tidak cocok dengan `out/animations/index.json` (lihat langkah animasi di bawah). `--allow-partial` tetap mengemasnya.
 
 Satu avatar secara manual di Blender, untuk opsi yang hanya dimiliki `convert.py` (`--alpha clip` untuk rambut dengan alpha clip, `--no-roughness` untuk roughness datar); lalu optimalkan dengan `--skip-blender`:
 

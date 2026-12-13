@@ -259,9 +259,7 @@ const person = new Group();
 person.add(mid.scene, low.scene);
 scene.add(person);
 
-// हर फ़्रेम: 12 m से आगे low, फ़्लिकर रोकने के लिए 10% का बैंड
-avatarLod(camera, person, { mid, low }, { low: 12, hysteresis: 0.1 });
-```
+`lod` `'high'`, `'mid'` (डिफ़ॉल्ट), `'low'` या `'full'` होता है। खाली न होने वाली `id` का उपयोग करें। `baseUrl` पर क्वेरी फ़ाइल URL के अंत में रहती है। `loadAvatar` एक सीधा URL (`/avatars/Female_Adult_01.full.glb`) और वैकल्पिक रूप से आपका अपना `GLTFLoader` इंस्टेंस भी स्वीकार करता है, जिसमें meshopt डिकोडर सेट होना चाहिए।
 
 हर कॉपी का अपना skeleton होता है, इसलिए हर एक को अपना `AvatarAnimator` दें, या सिर्फ़ उसी को एनिमेट करें जो दिख रही है।
 
@@ -357,8 +355,7 @@ out/report.json           साइज़, त्रिभुज, bones, फ़�
 ```
 
 रिलीज़ के थंबनेल पोज़ में होते हैं: `node scripts/readme-images.mjs thumbs` हर अवतार को `idle_breathe` क्लिप में headless रेंडर करके `out/thumbs-posed/<Name>.webp` में लिखता है (Playwright और GPU, सभी 115 के लिए लगभग 20 s), 256 x 144, उन्हीं प्रीव्यू जितने जिनकी जगह ये लेते हैं। ये मौजूद हों तो `npm run package` इन्हें पैक करता है, और किसी अवतार का थंबनेल न हो तो मना कर देता है; डेमो भी इन्हें ही दिखाता है।
-
-इसके बाद `npm run package` (`pipeline/package.mjs`) `out/release/` लिखता है: हर लेवल का एक zip, थंबनेल zip, एनिमेशन zip और `index.json` (देखें [डाउनलोड](#डाउनलोड))। यह अधूरे सेट को अस्वीकार करता है: विफलताओं वाली रिपोर्ट, `pipeline/avatars.json` से अलग अवतार संख्या, अलग-अलग `--morphs` सेट से बने अवतार, या ऐसी क्लिप फ़ाइलें जो गायब हों या `out/animations/index.json` से मेल न खाएँ (नीचे एनिमेशन के चरण देखें)। `--allow-partial` फिर भी पैकेज कर देता है।
+इसके बाद `npm run package` (`pipeline/package.mjs`) `out/release/` (या `--out <dir>`) लिखता है: प्रत्येक स्तर के लिए एक zip, थंबनेल zip, एनीमेशन zip और `index.json` (देखें [डाउनलोड](#डाउनलोड))। `out/thumbs-posed/` के बिना यह अपस्ट्रीम प्रीव्यू पैक करता है और चेतावनी देता है। अधूरे सेट को यह अस्वीकार करता है: त्रुटियों वाली रिपोर्ट, `pipeline/avatars.json` से अलग अवतारों की संख्या, अलग `--morphs` सेट के साथ बने अवतार, या गुम अथवा `out/animations/index.json` से मेल न खाने वाली क्लिप फ़ाइलें (नीचे एनीमेशन चरण देखें)। `--allow-partial` फिर भी पैक करता है।
 
 उन विकल्पों के लिए जो सिर्फ़ `convert.py` में हैं (alpha-clipped बालों के लिए `--alpha clip`, एकसमान roughness के लिए `--no-roughness`), Blender में एक अवतार हाथ से कन्वर्ट करें; फिर उसे `--skip-blender` से ऑप्टिमाइज़ करें:
 

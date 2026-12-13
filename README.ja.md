@@ -259,9 +259,7 @@ const person = new Group();
 person.add(mid.scene, low.scene);
 scene.add(person);
 
-// 毎フレーム：12 m より遠ければ low、ちらつき防止に 10% のヒステリシス幅
-avatarLod(camera, person, { mid, low }, { low: 12, hysteresis: 0.1 });
-```
+`lod` は `'high'`、`'mid'`（デフォルト）、`'low'`、または `'full'` です。空でない `id` を使用してください。`baseUrl` のクエリはファイル URL の末尾に残ります。`loadAvatar` は単純な URL（`/avatars/Female_Adult_01.full.glb`）や、オプションで meshopt デコーダーを設定済みの独自の `GLTFLoader` インスタンスも受け入れます。
 
 各コピーはそれぞれ独自のスケルトンを持つため、コピーごとに `AvatarAnimator` を用意するか、表示中のものだけをアニメーションさせてください。
 
@@ -358,7 +356,7 @@ out/report.json           サイズ、トライアングル、ボーン、フェ
 
 リリースのサムネイルはポーズ付きです。`node scripts/readme-images.mjs thumbs` が各アバターを `idle_breathe` クリップでヘッドレスにレンダリングし（Playwright と GPU、115 体で約 20 秒）、置き換え前のプレビューと同じ 256 x 144 で `out/thumbs-posed/<Name>.webp` に書き出します。`npm run package` はこれがあればこちらを梱包し、欠けているアバターがあれば中止します。デモもこちらを表示します。
 
-続いて `npm run package`（`pipeline/package.mjs`）が `out/release/` を出力します。レベルごとの zip、サムネイルの zip、アニメーションの zip、そして `index.json` です（[ダウンロード](#ダウンロード)を参照）。不完全なセットは拒否します。具体的には、失敗を含むレポート、`pipeline/avatars.json` とアバター数が異なる場合、異なる `--morphs` セットでビルドされたアバターが混在する場合、クリップファイルが欠けている、または `out/animations/index.json` と一致しない場合です（後述のアニメーションの手順を参照）。`--allow-partial` を付けると、それでもパッケージ化します。
+続いて `npm run package`（`pipeline/package.mjs`）が `out/release/`（または `--out <dir>`）に出力します。各レベルの zip、サムネイル zip、アニメーション zip、および `index.json`（[ダウンロード](#ダウンロード) を参照）が生成されます。`out/thumbs-posed/` がない場合はアップストリームのプレビューを同梱して警告を出します。不完全なセットは拒否されます。エラーを含むレポート、`pipeline/avatars.json` と異なるアバター数、異なる `--morphs` セットでビルドされたアバター、または不足しているクリップファイルや `out/animations/index.json` と一致しないクリップファイル（下のアニメーション手順を参照）がある場合です。`--allow-partial` を指定するとそれでもパッケージ化します。
 
 `convert.py` にしかないオプション（髪をアルファクリップにする `--alpha clip`、ラフネスを一定にする `--no-roughness`）を使う場合は、Blender で 1 体を手動で変換し、その後 `--skip-blender` で最適化します：
 

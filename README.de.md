@@ -188,7 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` ist `'high'`, `'mid'` (der Standard), `'low'` oder `'full'`. `loadAvatar` akzeptiert auch eine einfache URL (`'/avatars/Female_Adult_01.full.glb'`) und optional einen eigenen `GLTFLoader`, bei dem der Meshopt-Decoder gesetzt sein muss.
+`lod` ist `'high'`, `'mid'` (der Standard), `'low'` oder `'full'`. Verwenden Sie eine nicht leere `id`. Ein Query-Parameter an `baseUrl` bleibt am Ende der Datei-URL. `loadAvatar` akzeptiert auch eine einfache URL (`/avatars/Female_Adult_01.full.glb`) und optional eine eigene `GLTFLoader`-Instanz, bei der der Meshopt-Decoder gesetzt sein muss.
 
 ### Blendshape setzen
 
@@ -358,7 +358,7 @@ out/report.json           Größen, Dreiecke, Knochen, Blendshapes, Texturen, Fe
 
 Die Vorschaubilder des Releases sind stattdessen posiert: `node scripts/readme-images.mjs thumbs` rendert jeden Avatar headless im Clip `idle_breathe` (Playwright und eine GPU, etwa 20 s für alle 115) nach `out/thumbs-posed/<Name>.webp`, 256 x 144 wie die Vorschauen, die sie ersetzen. `npm run package` packt sie, sobald es sie gibt, und lehnt ab, wenn dort ein Avatar fehlt; die Demo zeigt sie ebenfalls.
 
-`npm run package` (`pipeline/package.mjs`) schreibt danach `out/release/`: ein Archiv pro Stufe, das Thumbnail-Archiv, das Animations-Archiv und `index.json` (siehe [Download](#download)). Unvollständige Sätze lehnt es ab: einen Report mit Fehlern, eine andere Anzahl von Avataren als in `pipeline/avatars.json`, Avatare, die mit unterschiedlichen `--morphs`-Sätzen gebaut wurden, oder Clip-Dateien, die fehlen oder nicht zu `out/animations/index.json` passen (siehe die Animationsschritte unten). Mit `--allow-partial` wird trotzdem gepackt.
+`npm run package` (`pipeline/package.mjs`) schreibt danach `out/release/` (oder `--out <dir>`): ein Archiv pro Stufe, das Thumbnail-Archiv, das Animations-Archiv und `index.json` (siehe [Download](#download)). Ohne `out/thumbs-posed/` packt es die Upstream-Vorschauen und warnt. Unvollständige Sätze lehnt es ab: einen Report mit Fehlern, eine andere Anzahl von Avataren als in `pipeline/avatars.json`, Avatare, die mit unterschiedlichen `--morphs`-Sätzen gebaut wurden, oder Clip-Dateien, die fehlen oder nicht zu `out/animations/index.json` passen (siehe die Animationsschritte unten). Mit `--allow-partial` wird trotzdem gepackt.
 
 Ein einzelner Avatar von Hand in Blender, für die Optionen, die nur `convert.py` kennt (`--alpha clip` für Haare mit Alpha-Clipping, `--no-roughness` für eine flache Roughness); anschließend mit `--skip-blender` optimieren:
 

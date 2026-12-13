@@ -188,7 +188,7 @@ const avatar = await loadAvatar({ id: 'Female_Adult_01', lod: 'mid', baseUrl: '/
 scene.add(avatar.scene);
 ```
 
-`lod` pode ser `'high'`, `'mid'` (o padrão), `'low'` ou `'full'`. `loadAvatar` também aceita uma URL simples (`'/avatars/Female_Adult_01.full.glb'`) e, opcionalmente, um `GLTFLoader` seu, que precisa estar com o decoder meshopt configurado.
+`lod` é `'high'`, `'mid'` (padrão), `'low'` ou `'full'`. Use um `id` não vazio. Uma consulta em `baseUrl` permanece no final da URL do arquivo. `loadAvatar` também aceita uma URL simples (`/avatars/Female_Adult_01.full.glb`) e, opcionalmente, sua própria instância de `GLTFLoader`, que deve ter o decodificador meshopt configurado.
 
 ### Definir uma forma facial
 
@@ -357,8 +357,7 @@ out/report.json           tamanhos, triângulos, ossos, formas faciais, texturas
 ```
 
 As miniaturas da release são posadas: `node scripts/readme-images.mjs thumbs` renderiza cada avatar sem janela no clipe `idle_breathe` (Playwright e uma GPU, cerca de 20 s para os 115) em `out/thumbs-posed/<Name>.webp`, em 256 x 144 como as prévias que substituem. O `npm run package` as empacota quando existem e recusa se faltar um avatar; a demo também as mostra.
-
-Em seguida, `npm run package` (`pipeline/package.mjs`) gera `out/release/`: um zip por nível, o zip de miniaturas, o zip de animações e o `index.json` (veja [Download](#download)). Ele se recusa a empacotar um conjunto incompleto: um relatório com falhas, um número de avatares diferente do de `pipeline/avatars.json`, avatares gerados com conjuntos de `--morphs` diferentes, ou arquivos de clipes ausentes ou que não batem com `out/animations/index.json` (veja as etapas de animação abaixo). `--allow-partial` empacota mesmo assim.
+Em seguida, `npm run package` (`pipeline/package.mjs`) grava em `out/release/` (ou `--out <dir>`): um zip por nível, o zip de miniaturas, o zip de animações e `index.json` (veja [Download](#download)). Sem `out/thumbs-posed/`, ele empacota as prévias upstream e avisa. Ele rejeita conjuntos incompletos: um relatório com erros, um número de avatares diferente de `pipeline/avatars.json`, avatares compilados com conjuntos `--morphs` diferentes, ou arquivos de clipe ausentes ou que não correspondem a `out/animations/index.json` (veja as etapas de animação abaixo). `--allow-partial` empacota mesmo assim.
 
 Um avatar manualmente no Blender, para as opções que só o `convert.py` tem (`--alpha clip` para cabelo com alpha clip, `--no-roughness` para uma rugosidade uniforme); depois otimize-o com `--skip-blender`:
 
