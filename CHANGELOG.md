@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Demo: selected levels, animation chips and pressed buttons stay visible in forced colours. Thanks to [@RiyanshJaiswal](https://github.com/RiyanshJaiswal) ([#143](https://github.com/ch-bas/rocketbox-threejs/pull/143), [#90](https://github.com/ch-bas/rocketbox-threejs/issues/90)).
 - The pipeline downloaders (`pipeline/download.mjs`, `pipeline/download-anims.mjs`) report a local error (a read-only cache folder, a full disk) as it is instead of retrying it and reporting an HTTP 404 from the Git LFS host, which is now tried only for a file with an `lfsOid`. The free space is compared with the bytes still to download before starting, and `--no-space-check` skips that comparison ([#67](https://github.com/ch-bas/rocketbox-threejs/issues/67)).
 
 ## [0.1.3] - 2026-12-13
