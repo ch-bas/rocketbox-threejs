@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertFreeSpace, downloadFile, pendingBytes } from './download-file.mjs';
+import { assertFreeSpace, downloadFile, isLocalError, pendingBytes, topLevelError } from './download-file.mjs';
 
 const HOSTS = ['https://raw.example/', 'https://media.example/'];
 const ok = (body = 'abc') => ({ ok: true, status: 200, body: new Response(body).body });
@@ -37,6 +37,30 @@ test('a local write error is reported as it is, without retrying', async (t) => 
     (err) => ['EACCES', 'EISDIR', 'ENOTDIR'].includes(err.code),
   );
   assert.equal(urls.length, 1);
+});
+
+test('ENOENT, EIO and ENOTEMPTY are local errors and are not retried', async (t) => {
+  const dir = fixture(t);
+  for (const code of ['ENOENT', 'EIO', 'ENOTEMPTY']) {
+    // The cache folder disappearing mid-run surfaces when the downloaded
+    // `.part` file is read back or renamed, after the request succeeded.
+    const urls = [];
+    const fetchImpl = async (url) => {
+      urls.push(url);
+      return ok();
+    };
+    const failingVerify = async () => {
+      const err = new Error(`${code}: simulated local failure`);
+      err.code = code;
+      throw err;
+    };
+    await assert.rejects(
+      downloadFile(fileIn(dir), { hosts: HOSTS, verify: failingVerify, isValid, fetchImpl, sleepImpl: noSleep }),
+      (err) => err.code === code,
+    );
+    assert.equal(urls.length, 1, code);
+    assert.equal(isLocalError({ code }), true, code);
+  }
 });
 
 test('a file without an lfsOid never tries the LFS host, and a 404 is not retried', async (t) => {
@@ -78,15 +102,49 @@ test('a network error is retried and the file lands in place', async (t) => {
   assert.equal(existsSync(`${file.local}.part`), false);
 });
 
-test('pendingBytes counts only the files not already valid, and free space is compared with it', async (t) => {
+test('pendingBytes estimates by size alone, without hashing what is in place', async (t) => {
   const dir = fixture(t);
-  const done = fileIn(dir, { local: join(dir, 'done.tga') });
-  writeFileSync(done.local, 'abc');
-  const todo = fileIn(dir, { local: join(dir, 'todo.tga'), size: 10 });
-  const valid = async (path) => path === done.local;
-  assert.equal(await pendingBytes([done, todo], valid), 10);
+  // Same size, wrong contents: not pending in the estimate (hashing it here
+  // would read the whole cache a second time), but downloadFile still
+  // hash-checks it through isValid and downloads it again.
+  const wrong = fileIn(dir, { local: join(dir, 'wrong.tga') });
+  writeFileSync(wrong.local, 'xyz');
+  const short = fileIn(dir, { local: join(dir, 'short.tga'), size: 10 });
+  writeFileSync(short.local, 'ab');
+  const missing = fileIn(dir, { local: join(dir, 'missing.tga'), size: 7 });
+  assert.equal(await pendingBytes([wrong, short, missing]), 17);
 
+  const fetchImpl = async () => ok();
+  assert.equal(await downloadFile(wrong, { hosts: HOSTS, verify, isValid, fetchImpl, sleepImpl: noSleep }), 'downloaded');
+  assert.equal(readFileSync(wrong.local, 'utf8'), 'abc');
+});
+
+test('free space is compared with the pending bytes, and --no-space-check skips it', async (t) => {
+  const dir = fixture(t);
   const statfsImpl = async () => ({ bavail: 1, bsize: 4096 });
-  await assertFreeSpace(dir, 4096, statfsImpl);
-  await assert.rejects(assertFreeSpace(dir, 4097, statfsImpl), /not enough free space.*4097 bytes still to download, 4096 bytes free/);
+  await assertFreeSpace(dir, 4096, { statfsImpl });
+  await assert.rejects(
+    assertFreeSpace(dir, 4097, { statfsImpl }),
+    /not enough free space.*4097 bytes still to download, 4096 bytes free \(--no-space-check skips this check\)/,
+  );
+  // Skipped: statfs is not even consulted, so purgeable space it cannot
+  // count (APFS) cannot refuse a download that would fit.
+  const unusable = async () => {
+    throw new Error('statfs must not be called');
+  };
+  await assertFreeSpace(dir, 4097, { skip: true, statfsImpl: unusable });
+});
+
+test('a local top-level failure is one plain line, anything else keeps its stack', async (t) => {
+  const dir = fixture(t);
+  const statfsImpl = async () => ({ bavail: 0, bsize: 4096 });
+  const err = await assertFreeSpace(dir, 1, { statfsImpl }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.equal(err.code, 'ENOSPC');
+  assert.equal(topLevelError(err), err.message);
+  assert.equal(topLevelError(err).includes('\n'), false);
+  const other = new Error('boom');
+  assert.equal(topLevelError(other), other);
 });

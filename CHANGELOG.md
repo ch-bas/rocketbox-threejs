@@ -6,13 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-
-- The pipeline downloaders (`pipeline/download.mjs`, `pipeline/download-anims.mjs`) report a local error (a read-only cache folder, a full disk) as it is instead of retrying it and reporting an HTTP 404 from the Git LFS host, which is now tried only for a file with an `lfsOid`. The free space is compared with the bytes still to download before starting ([#67](https://github.com/ch-bas/rocketbox-threejs/issues/67)).
-
 ### Changed
 
 - The Vite examples (`vite-library`, `react-three-fiber`, `react-avatar-table`) install `rocketbox-threejs` 0.1.3.
+
+### Fixed
+
+- The pipeline downloaders (`pipeline/download.mjs`, `pipeline/download-anims.mjs`) report a local error (a read-only cache folder, a full disk) as it is instead of retrying it and reporting an HTTP 404 from the Git LFS host, which is now tried only for a file with an `lfsOid`. The free space is compared with the bytes still to download before starting, and `--no-space-check` skips that comparison ([#67](https://github.com/ch-bas/rocketbox-threejs/issues/67)).
 
 ## [0.1.3] - 2026-12-13
 

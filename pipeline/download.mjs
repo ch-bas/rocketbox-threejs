@@ -3,7 +3,8 @@
 // (body and facial FBX, TGA textures, PNG preview) at the pinned commit.
 //
 //   node pipeline/download.mjs [--only Female_Adult_01] [--category adults] [--jobs 6]
-//   node pipeline/download.mjs --check     # verify what is in cache/, download nothing
+//   node pipeline/download.mjs --check          # verify what is in cache/, download nothing
+//   node pipeline/download.mjs --no-space-check # skip the free-space check below
 //
 // Output: cache/<Category>/<Name>/{Export/*.fbx, Textures/*.tga, <Name>.png},
 // laid out as upstream. Each file is written to `<file>.part`, its size and
@@ -14,7 +15,9 @@
 // the content (`lfsOid`). Failed requests are retried with backoff from
 // raw.githubusercontent.com; media.githubusercontent.com (the Git LFS host)
 // is tried only for a file with an `lfsOid`. Local errors are not retried,
-// and the free space is compared with the bytes still to download first.
+// and the free space is compared with the bytes still to download (by size
+// alone) first; --no-space-check skips that comparison, for a volume whose
+// purgeable space the check cannot see.
 // The animations are not downloaded.
 
 import { createHash } from 'node:crypto';
@@ -22,7 +25,7 @@ import { createReadStream, readFileSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertFreeSpace, downloadFile, pendingBytes } from './download-file.mjs';
+import { assertFreeSpace, downloadFile, pendingBytes, topLevelError } from './download-file.mjs';
 import { checkId, inside } from './paths.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,10 +38,11 @@ const HOSTS = [
 ];
 
 function parseArgs(argv) {
-  const args = { only: null, category: null, jobs: 6, check: false };
+  const args = { only: null, category: null, jobs: 6, check: false, noSpaceCheck: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--only') args.only = checkId(argv[++i]);
     else if (argv[i] === '--check') args.check = true;
+    else if (argv[i] === '--no-space-check') args.noSpaceCheck = true;
     else if (argv[i] === '--category') args.category = argv[++i]?.toLowerCase();
     else if (argv[i] === '--jobs') args.jobs = Math.max(1, Number(argv[++i]) || 1);
     else throw new Error(`unknown argument ${argv[i]}`);
@@ -145,7 +149,7 @@ async function main() {
   if (unhashed) console.warn(`warning: ${unhashed} files have no hash in avatars.json (run pipeline/catalog.mjs); only their size is checked`);
   if (args.check) return check(files, args.jobs);
   await mkdir(CACHE, { recursive: true });
-  await assertFreeSpace(CACHE, await pendingBytes(files, isValid));
+  await assertFreeSpace(CACHE, await pendingBytes(files), { skip: args.noSpaceCheck });
 
   let done = 0;
   let bytes = 0;
@@ -172,7 +176,7 @@ async function main() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
-    console.error(err);
+    console.error(topLevelError(err));
     process.exit(1);
   });
 }

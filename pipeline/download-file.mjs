@@ -18,12 +18,20 @@ import { pipeline } from 'node:stream/promises';
 const ATTEMPTS = 6;
 
 // Errors from the local disk, as opposed to the network or a bad download:
-// retrying the request cannot change any of these.
+// retrying the request cannot change any of these. ENOENT is the cache
+// folder disappearing mid-run; without it every remaining file would burn
+// its requests and backoff before reporting the same thing.
 const LOCAL_CODES = new Set([
   'EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'ENOTDIR', 'EISDIR', 'EEXIST', 'ENAMETOOLONG', 'ELOOP', 'EMLINK',
+  'ENOENT', 'EIO', 'ENOTEMPTY',
 ]);
 
 export const isLocalError = (err) => LOCAL_CODES.has(err?.code);
+
+// What the top level prints for a failure before the download loop starts:
+// a local error (a full disk, a read-only cache folder) is its message
+// alone, one plain line; anything else keeps its stack trace.
+export const topLevelError = (err) => (isLocalError(err) ? err.message : err);
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,11 +91,17 @@ export async function downloadFile(file, { hosts, verify, isValid, fetchImpl = f
   throw lastError;
 }
 
-/** Bytes still to download: the files not already in place and valid. */
-export async function pendingBytes(files, isValid) {
+/**
+ * Bytes still to download, estimated by size alone. This feeds the
+ * free-space check, so it must not hash: hashing every file already in
+ * place would read the whole cache once here and again in downloadFile.
+ * A same-size file with the wrong contents counts as present in the
+ * estimate; downloadFile still hash-checks it and downloads it again.
+ */
+export async function pendingBytes(files) {
   let bytes = 0;
   for (const file of files) {
-    if ((await sizeOf(file.local)) !== file.size || !(await isValid(file.local, file))) bytes += file.size;
+    if ((await sizeOf(file.local)) !== file.size) bytes += file.size;
   }
   return bytes;
 }
@@ -95,13 +109,20 @@ export async function pendingBytes(files, isValid) {
 /**
  * Throw before starting when the volume holding `dir` has less free space
  * than `bytes`, so a full disk is reported once, up front, instead of as a
- * failure per file. `dir` must exist.
+ * failure per file. `dir` must exist. `statfs` does not count purgeable
+ * space (APFS), so the check can refuse a download that would fit; `skip`
+ * (the downloaders' --no-space-check) is the way out.
  */
-export async function assertFreeSpace(dir, bytes, statfsImpl = statfs) {
-  if (!bytes) return;
+export async function assertFreeSpace(dir, bytes, { skip = false, statfsImpl = statfs } = {}) {
+  if (skip || !bytes) return;
   const { bavail, bsize } = await statfsImpl(dir);
   const free = bavail * bsize;
   if (free < bytes) {
-    throw new Error(`not enough free space in ${dir}: ${bytes} bytes still to download, ${free} bytes free`);
+    const err = new Error(
+      `not enough free space in ${dir}: ${bytes} bytes still to download, ${free} bytes free ` +
+        '(--no-space-check skips this check)',
+    );
+    err.code = 'ENOSPC';
+    throw err;
   }
 }
