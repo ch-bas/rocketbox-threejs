@@ -5,7 +5,7 @@ A minimal Vite project that uses `rocketbox-threejs`:
 - `loadAvatar` for the `mid` and `low` levels of one avatar;
 - `clone()` for a crowd of 20 that shares one copy of the GPU data;
 - `setMorph` for a different smile and brow on every copy;
-- `AvatarAnimator` playing a small stand-in clip (the converted avatars carry no clips yet; shared clips come with phase 3, and any clip on the Biped bone names plays the same way);
+- `AvatarAnimator` playing a shared clip loaded with `loadClipSet` (any clip using the Biped bone names plays the same way);
 - `avatarLod` with two levels: `low` beyond 12 m, with a 10% band against flicker;
 - `dispose()` on unmount: the "Dispose everything" button, and Vite's hot reload, free the animators, every clone and then the originals.
 
