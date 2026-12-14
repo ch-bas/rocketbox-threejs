@@ -118,6 +118,8 @@ test('faceWeights clamps URL weights to 0–1 and ignores non-numbers', () => {
     ['AA_VI_13_O', 1],
   ]);
   assert.deepEqual([...q('AK_25_JawOpen=abc&AU_01_X=&avatar=Chef_Female_09')], []);
+  assert.deepEqual([...q('AK_25_JawOpen=Infinity&AA_VI_13_O=-Infinity')], []);
+  assert.deepEqual([...q('AK_25_JawOpen=5&AK_25_JawOpen=0.25')], [['AK_25_JawOpen', 0.25]]);
 });
 
 test('viewFor picks the view of a URL: viewer, examples or gallery', () => {

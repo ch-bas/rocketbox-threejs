@@ -124,7 +124,7 @@ export function faceWeights(params) {
   for (const [name, value] of params) {
     if (!/^(AK|AA_VI|AU|SR|HB)_/.test(name) || value.trim() === '') continue;
     const weight = Number(value);
-    if (!Number.isNaN(weight)) weights.set(name, Math.min(1, Math.max(0, weight)));
+    if (Number.isFinite(weight)) weights.set(name, Math.min(1, Math.max(0, weight)));
   }
   return weights;
 }
