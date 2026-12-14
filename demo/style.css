@@ -366,3 +366,5 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 @media (max-width: 370px) {
   .site-header nav a[href$="CREDITS.md"] { display: none; } /* still in the footer */
 }
+
+/* probe */
