@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `require('rocketbox-threejs')` no longer fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`: the package entry resolves through the `default` export condition instead of `import` only, so CommonJS resolvers and Node versions that can require an ES module find it. The package stays ESM-only, with no CommonJS build ([#6](https://github.com/ch-bas/rocketbox-threejs/issues/6)).
+
 ### Changed
 
 - The Vite examples (`vite-library`, `react-three-fiber`, `react-avatar-table`) install `rocketbox-threejs` 0.1.3.
