@@ -196,6 +196,7 @@ function main(argv) {
     step('Node ESM: import and run');
     run(process.execPath, ['run.mjs'], project);
 
+    // Relies on the Node from `engines` (>= 22.12), which can require() an ES module.
     step('Node CommonJS: require and run');
     run(process.execPath, ['require.cjs'], project);
 

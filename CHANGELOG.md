@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-
-- `require('rocketbox-threejs')` no longer fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`: the package entry resolves through the `default` export condition instead of `import` only, so CommonJS resolvers and Node versions that can require an ES module find it. The package stays ESM-only, with no CommonJS build ([#6](https://github.com/ch-bas/rocketbox-threejs/issues/6)).
-
 ### Changed
 
 - The Vite examples (`vite-library`, `react-three-fiber`, `react-avatar-table`) install `rocketbox-threejs` 0.1.3.
@@ -17,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Demo: selected levels, animation chips and pressed buttons stay visible in forced colours. Thanks to [@RiyanshJaiswal](https://github.com/RiyanshJaiswal) ([#143](https://github.com/ch-bas/rocketbox-threejs/pull/143), [#90](https://github.com/ch-bas/rocketbox-threejs/issues/90)).
+- `require('rocketbox-threejs')` no longer fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`: the package entry resolves through the `default` export condition instead of `import` only, so CommonJS resolvers and Node 22.12+ and 20.19+, which can require an ES module, find it. The package stays ESM-only, with no CommonJS build ([#6](https://github.com/ch-bas/rocketbox-threejs/issues/6)).
 
 ## [0.1.3] - 2026-12-13
 
