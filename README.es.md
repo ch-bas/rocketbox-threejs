@@ -12,7 +12,6 @@ Los avatares de Microsoft Rocketbox, convertidos a glTF optimizado para three.js
 
 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) es una biblioteca de 115 avatares humanos con rig, bajo licencia MIT y con blendshapes faciales, creada para investigación y VR. Sus fuentes son archivos FBX y texturas TGA sin comprimir, unos 10 GB en total. Este proyecto los convierte en pequeños archivos `.glb` que three.js carga directamente, y añade un cargador ligero para blendshapes, animaciones y niveles de detalle. [Demo en vivo](https://ch-bas.github.io/rocketbox-threejs/).
 
-
 > **Estado:** las fases 1, 2 y 3 están terminadas. Los 115 avatares se
 > convierten sin ningún fallo, en cuatro niveles:
 >

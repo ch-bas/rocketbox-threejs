@@ -15,7 +15,6 @@ npm run dev                # or: npm run build && npm run preview
 
 The avatars are not in git. Either add `?base=https://ch-bas.github.io/rocketbox-threejs/` to the page URL, which loads them from the [demo site](https://ch-bas.github.io/rocketbox-threejs/), or copy the two files this example shows from a build's `out/` folder or an unzipped [release zip](https://github.com/ch-bas/rocketbox-threejs/releases):
 
-
 ```bash
 mkdir -p public/avatars
 cp ../../out/Female_Adult_01.mid.glb ../../out/Male_Adult_01.mid.glb public/avatars/

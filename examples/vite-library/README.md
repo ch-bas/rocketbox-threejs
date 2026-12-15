@@ -23,8 +23,9 @@ npm run dev                # or: npm run build && npm run preview
 The avatars are not in git. Either add `?base=https://ch-bas.github.io/rocketbox-threejs/` to the page URL, which loads them from the project's site, or copy the two files this example shows from a build's `out/` folder or an unzipped [release zip](https://github.com/ch-bas/rocketbox-threejs/releases):
 
 ```bash
-mkdir -p public/avatars
+mkdir -p public/avatars/animations
 cp ../../out/Male_Adult_01.mid.glb ../../out/Male_Adult_01.low.glb public/avatars/
+cp ../../out/animations/rocketbox-anims-male.glb public/avatars/animations/
 ```
 
 ### Against the loader in this repository
@@ -41,4 +42,4 @@ That is Vite's `--mode source`: `vite.config.js` then points `rocketbox-threejs`
 
 The base URL is, in order: `?base=<url>` on the page URL, the `VITE_AVATAR_BASE` environment variable at build time, or `./avatars/` (`public/avatars/` in development, `dist/avatars/` after a build).
 
-The `.glb` files are in the [release zips](https://github.com/ch-bas/rocketbox-threejs/releases) and on the project's site: `https://ch-bas.github.io/rocketbox-threejs/` works as the base URL, from any origin.
+The `.glb` files and `animations/` clip files are in the [release zips](https://github.com/ch-bas/rocketbox-threejs/releases) and on the project's site: `https://ch-bas.github.io/rocketbox-threejs/` works as the base URL, from any origin.

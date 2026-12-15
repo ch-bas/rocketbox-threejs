@@ -12,7 +12,6 @@ Microsoft Rocketbox のアバターを、three.js 向けに最適化した glTF 
 
 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) は、研究や VR 向けに作られた、リギング済みで MIT ライセンスの人物アバター 115 体を収録したライブラリで、顔のブレンドシェイプも備えています。ソースは FBX ファイルと非圧縮の TGA テクスチャで、合計約 10 GB あります。このプロジェクトはそれらを three.js がそのまま読み込める小さな `.glb` ファイルに変換し、フェイスシェイプ、アニメーション、詳細レベル (LOD) を扱う小さなローダーを提供します。[ライブデモ](https://ch-bas.github.io/rocketbox-threejs/)。
 
-
 > **ステータス：** フェーズ 1、2、3 は完了しています。115 体すべてのアバターが
 > 1 体の失敗もなく、4 つのレベルで変換されます：
 >

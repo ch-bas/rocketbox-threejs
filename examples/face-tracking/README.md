@@ -27,7 +27,7 @@ mkdir -p avatars && cp ../../out/Male_Adult_01.mid.glb avatars/
 npx serve .        # any static server; the camera needs localhost or https
 ```
 
-Download `.glb` files from the project's [GitHub releases](https://github.com/ch-bas/rocketbox-threejs/releases) or load them from the [demo site](https://ch-bas.github.io/rocketbox-threejs/).
+Download `.glb` files from the project's [GitHub releases](https://github.com/ch-bas/rocketbox-threejs/releases), or add `?base=<url>` to load them from another origin (cross-origin requests need `Access-Control-Allow-Origin: *`). You can also add `?base=https://ch-bas.github.io/rocketbox-threejs/` to the page URL.
 
 ## Check it
 

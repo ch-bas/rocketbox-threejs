@@ -1,4 +1,11 @@
-import {AvatarAnimator,avatarLod,clipSetUrl,clipSkeletonFor,loadAvatar,loadClipSet,} from 'rocketbox-threejs';
+import {
+  AvatarAnimator,
+  avatarLod,
+  clipSetUrl,
+  clipSkeletonFor,
+  loadAvatar,
+  loadClipSet,
+} from 'rocketbox-threejs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -7,7 +14,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // else ./avatars/ (public/avatars/ in this project).
 const AVATAR_BASE =
   new URLSearchParams(location.search).get('base') ?? import.meta.env.VITE_AVATAR_BASE ?? './avatars/';
-const ANIM_BASE = new URL('animations/', new URL(AVATAR_BASE, location.href)).href;
+
+function buildAnimationsBase(base) {
+  const qIndex = base.indexOf('?');
+  const rawPath = qIndex === -1 ? base : base.slice(0, qIndex);
+  const query = qIndex === -1 ? '' : base.slice(qIndex);
+  const normalizedPath = rawPath.endsWith('/') ? rawPath : `${rawPath}/`;
+  return new URL('animations/', new URL(normalizedPath, location.href)).href + query;
+}
+
+const ANIM_BASE = buildAnimationsBase(AVATAR_BASE);
 const AVATAR = 'Male_Adult_01';
 const CROWD = 20;
 const LOW_BEYOND = 12; // metres: the low level shows beyond this distance
@@ -59,7 +75,15 @@ async function mount() {
   // `hair` option, on by default); the clones share those materials.
 
   const skeleton = clipSkeletonFor(mid) ?? 'male';
-  const clipSet = await loadClipSet(clipSetUrl(skeleton, ANIM_BASE));
+  const clipUrl = clipSetUrl(skeleton, ANIM_BASE);
+  let clipSet = null;
+  let clipError = null;
+  try {
+    clipSet = await loadClipSet(clipUrl);
+  } catch (error) {
+    clipError = error;
+    console.error(error);
+  }
   if (disposed) return unmount();
 
   for (let i = 0; i < CROWD; i++) {
@@ -82,7 +106,9 @@ async function mount() {
 
     // One animator per copy: each level has its own skeleton.
     person.animators = [person.mid, person.low].map((copy) => {
-      const clip = clipSet.clipFor('idle_look_around', copy) ?? clipSet.clipFor('idle', copy);
+      const clip = clipSet
+        ? (clipSet.clipFor('idle_look_around', copy) ?? clipSet.clipFor('idle', copy))
+        : null;
       const animator = new AvatarAnimator(copy, { fade: 0.3 });
       if (clip) {
         animator.play(clip).time = Math.random() * clip.duration;
@@ -90,6 +116,10 @@ async function mount() {
       return animator;
     });
     people.push(person);
+  }
+  if (clipError) {
+    const clipName = new URL(clipUrl, location.href).pathname.split('/').pop() || clipUrl;
+    status.textContent = `Could not load clip file ${clipName}: ${clipError.message ?? clipError}`;
   }
   document.body.dataset.ready = 'true';
 }

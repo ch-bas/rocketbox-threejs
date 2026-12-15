@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The Vite examples (`vite-library`, `react-three-fiber`, `react-avatar-table`) install `rocketbox-threejs` 0.1.3.
+- The Vite example (`vite-library`) plays a shared animation clip with `loadClipSet` instead of a procedural stand-in, and the READMEs link the live demo ([#39](https://github.com/ch-bas/rocketbox-threejs/issues/39)).
 
 ### Fixed
 
