@@ -63,6 +63,7 @@ const status = document.getElementById('status');
 const people = []; // { group, mid, low, animators }
 let templates = []; // the loaded originals, never shown: clones share their GPU data
 let disposed = false;
+let clipNote = '';
 
 async function mount() {
   const [mid, low] = await Promise.all([
@@ -77,12 +78,12 @@ async function mount() {
   const skeleton = clipSkeletonFor(mid) ?? 'male';
   const clipUrl = clipSetUrl(skeleton, ANIM_BASE);
   let clipSet = null;
-  let clipError = null;
   try {
     clipSet = await loadClipSet(clipUrl);
-  } catch (error) {
-    clipError = error;
-    console.error(error);
+  } catch (clipError) {
+    const clipName = new URL(clipUrl, location.href).pathname.split('/').pop() || clipUrl;
+    clipNote = `. Could not load clip file ${clipName}: ${clipError.message ?? clipError}`;
+    console.error(clipError);
   }
   if (disposed) return unmount();
 
@@ -117,10 +118,6 @@ async function mount() {
     });
     people.push(person);
   }
-  if (clipError) {
-    const clipName = new URL(clipUrl, location.href).pathname.split('/').pop() || clipUrl;
-    status.textContent = `Could not load clip file ${clipName}: ${clipError.message ?? clipError}`;
-  }
   document.body.dataset.ready = 'true';
 }
 
@@ -136,7 +133,9 @@ function frame(time) {
     // Animate only the copy that shows.
     person.animators[level === 'mid' ? 0 : 1].update(delta);
   }
-  if (people.length) status.textContent = `${people.length} people: ${shown.mid} mid, ${shown.low} low (beyond ${LOW_BEYOND} m)`;
+  if (people.length) {
+    status.textContent = `${people.length} people: ${shown.mid} mid, ${shown.low} low (beyond ${LOW_BEYOND} m)${clipNote}`;
+  }
   controls.update();
   renderer.render(scene, camera);
   window.__exampleInfo = { ...shown, ...renderer.info.memory };

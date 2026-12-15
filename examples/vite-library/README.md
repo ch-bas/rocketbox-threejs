@@ -27,6 +27,7 @@ mkdir -p public/avatars/animations
 cp ../../out/Male_Adult_01.mid.glb ../../out/Male_Adult_01.low.glb public/avatars/
 cp ../../out/animations/rocketbox-anims-male.glb public/avatars/animations/
 ```
+For animations, you can also unpack `rocketbox-threejs-animations.zip` from the [release zip](https://github.com/ch-bas/rocketbox-threejs/releases) into `public/avatars/animations/` (or build them into `out/animations/`).
 
 ### Against the loader in this repository
 
