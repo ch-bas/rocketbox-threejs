@@ -18,6 +18,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { byCodeUnit } from './order.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -192,7 +193,7 @@ for (const b of blobs) {
 
 const avatars = [];
 const anomalies = [];
-for (const [key, entries] of [...folders].sort(([a], [b]) => a.localeCompare(b))) {
+for (const [key, entries] of [...folders].sort(([a], [b]) => byCodeUnit(a, b))) {
   const [category, name] = key.split('/');
   const body = entries.find((e) => e.rel === `Export/${name}.fbx`);
   const facial = entries.find((e) => e.rel === `Export/${name}_facial.fbx`);
@@ -213,7 +214,7 @@ for (const [key, entries] of [...folders].sort(([a], [b]) => a.localeCompare(b))
   const textures = entries
     .filter((e) => e.rel.startsWith('Textures/') && /\.tga$/i.test(e.rel))
     .map((e) => textureInfo(file(e), e.size, hashOf(e)))
-    .sort((a, b) => a.file.localeCompare(b.file));
+    .sort((a, b) => byCodeUnit(a.file, b.file));
   const extras = entries
     .filter((e) => e.rel.startsWith('Textures/') && !/\.tga$/i.test(e.rel))
     .map((e) => ({ file: file(e), size: e.size, ...hashOf(e) }));
@@ -271,7 +272,7 @@ for (const b of blobs) {
   variantMap.get(parts[2]).push(b);
 }
 const variants = [...variantMap]
-  .sort(([a], [b]) => a.localeCompare(b))
+  .sort(([a], [b]) => byCodeUnit(a, b))
   .map(([folder, files]) => {
     const variant = folder.replace(/^.*_motextr_/, '');
     const list = files
@@ -287,7 +288,7 @@ const variants = [...variantMap]
           category: animationCategory(id),
         };
       })
-      .sort((a, b) => a.id.localeCompare(b.id));
+      .sort((a, b) => byCodeUnit(a.id, b.id));
     return {
       variant,
       folder: `Assets/Animations/${folder}`,
