@@ -13,6 +13,10 @@
       "raw": 312,
       "gzip": 222
     },
+    "dist/avatar-target.js": {
+      "raw": 207,
+      "gzip": 147
+    },
     "dist/avatar.js": {
       "raw": 9944,
       "gzip": 3336
@@ -24,6 +28,10 @@
     "dist/dispose.js": {
       "raw": 2730,
       "gzip": 1072
+    },
+    "dist/expressions.js": {
+      "raw": 5721,
+      "gzip": 2100
     },
     "dist/index.js": {
       "raw": 284,

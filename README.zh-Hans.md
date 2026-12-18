@@ -177,6 +177,8 @@ npm run build:lib   # 生成 src/dist/；全新检出的仓库在此之前没有
 export default { resolve: { dedupe: ['three'] } };
 ```
 
+加载器也可以与 three 的 `WebGPURenderer` 一起使用：已在 three r187 上测试，包括 WebGPU 及其 WebGL 2 回退。请从 `three/webgpu` 导入，在第一帧之前调用 `await renderer.init()`，并确保 `three` 和 `three/webgpu` 是同一份 three。参见[渲染器](docs/api.md#renderers)。
+
 `.glb` 文件不在 git 中。请从 [Release 压缩包](#下载)获取，或自行构建（见[从源码构建](#从源码构建)），然后由你的应用提供这些文件，例如放在 `/avatars/` 下。
 
 ### 加载虚拟形象
@@ -189,6 +191,26 @@ scene.add(avatar.scene);
 ```
 
 `lod` 可取 `'high'`、`'mid'`（默认）、`'low'` 或 `'full'`。请使用非空的 `id`。`baseUrl` 上的查询参数会保留在文件 URL 的末尾。`loadAvatar` 也接受普通 URL（`'/avatars/Female_Adult_01.full.glb'`），以及一个可选的、你自己的 `GLTFLoader`，它必须已设置 meshopt 解码器。
+
+当更新的选择盖过了一次加载时（例如在虚拟形象选择器中），用 `AbortSignal` 取消它：该加载以 `AbortError` 拒绝，下载停止，库会释放它已经加载的内容。`loadClipSet` 同样接受 `signal`。
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // 被盖过的加载会停止，已加载的内容会被释放
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // 同时把它从场景中移除
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
 
 ### 设置面部形态键
 
@@ -241,7 +263,7 @@ if (walk) {
 }
 ```
 
-`direction` 是地面上的单位 `Vector3`；虚拟形象面朝 +Z。`clipSkeletonFor` 返回 `'female'`、`'male'` 或 `null`。有四名女性是基于男性骨骼制作的，它也能为她们找到正确的片段集。片段文件需要 meshopt 解码器：`loadClipSet` 会创建一个带解码器的 `GLTFLoader`，也可以通过 `{ loader }` 传入你自己的加载器。
+`direction` 是地面上的单位 `Vector3`；虚拟形象面朝 +Z。`clipSkeletonFor` 返回 `'female'`、`'male'` 或 `null`。有四名女性是基于男性骨骼制作的，它也能为她们找到正确的片段集。片段文件需要 meshopt 解码器：`loadClipSet` 会创建一个带解码器的 `GLTFLoader`，也可以通过 `{ loader }` 传入你自己的加载器。使用相同 URL 和加载器的调用会共享同一个片段集，请将其中的片段视为只读。使用 [`clearClipSetCache`](docs/api.md#clearclipsetcacheurl-options) 释放缓存的条目。
 
 `AvatarAnimator` 也能播放其他任何轨道使用 Biped 骨骼名称（`Bip01 Pelvis` 或 `Bip01_Pelvis` 等）的 `AnimationClip`。`Timer` 取代了 `Clock`，后者在 three.js r183 中已被弃用（会输出警告）。`Timer` 从 r179 起属于 `three`：在 r160 到 r178 上，请改从 `three/addons/misc/Timer.js` 导入；在 r174 之前还要去掉 `timer.connect(document)`，那些版本会自动处理。
 

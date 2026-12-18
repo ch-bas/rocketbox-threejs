@@ -1,11 +1,12 @@
 // The 3D viewer: one renderer for the page's life, one avatar at a time,
 // loaded and freed through the rocketbox-threejs library.
 
-import { AvatarAnimator, clipSetUrl, clipSkeletonFor, loadAvatar, loadClipSet } from 'rocketbox-threejs';
+import { AvatarAnimator, EXPRESSIONS, FaceExpression, clipSetUrl, clipSkeletonFor, loadAvatar, loadClipSet } from 'rocketbox-threejs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { TALK_SEQUENCE, animParams, faceWeights, groupMorphs, loadingFraction, morphLabel, snippet } from './avatars.js';
+import { picture } from './picture.js';
+import { TALK_SEQUENCE, animParams, faceWeights, fmtCount, groupMorphs, loadingFraction, lodNote, lodSummary, morphLabel, snippet } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,7 +22,6 @@ const LIGHTING = {
 const CATEGORIES = ['idle', 'walk', 'sit', 'gesture', 'action'];
 
 const fmtMB = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
-const fmtInt = (n) => Math.round(n).toLocaleString('en-GB');
 
 /**
  * Creates the viewer. `avatars` are the gallery's records, `navigate(href)`
@@ -35,7 +35,7 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
   let params = firstParams;
   let loadParams = firstParams; // the query of the load in progress or last shown
   const canvas = $('scene');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: firstParams.has('shot') });
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: firstParams.has('shot') });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -88,10 +88,15 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
   controls.maxDistance = 8;
   controls.autoRotateSpeed = 1.2;
 
+  function showPictureSize() {
+    $('picture-size').options[0].textContent = `As shown (${canvas.width} × ${canvas.height} px)`;
+  }
+
   function resize() {
     const w = Math.max(1, canvas.clientWidth);
     const h = Math.max(1, canvas.clientHeight);
     renderer.setSize(w, h, false);
+    showPictureSize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -106,6 +111,8 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
   const weights = faceWeights(firstParams); // face slider values, kept across avatars
   let talking = false;
   let talkStart = 0;
+  let face = null; // the Expression picker's FaceExpression on the current avatar
+  const expressionShapes = [...new Set(Object.values(EXPRESSIONS).flatMap(Object.keys))];
   const seconds = () => performance.now() / 1000;
   let lastTick = seconds();
 
@@ -155,6 +162,10 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
         out.textContent = Number(input.value).toFixed(2);
         input.addEventListener('input', () => {
           const w = Number(input.value);
+          landFade(); // so the fade does not pull the slider back
+          input.value = String(w);
+          // a slider moved off the picked expression: the picker says Custom, and picking it again re-applies it
+          if (expressionShapes.includes(name) && $('expression').value !== 'neutral') $('expression').value = 'custom';
           if (w === 0) weights.delete(name);
           else weights.set(name, w);
           out.textContent = w.toFixed(2);
@@ -169,7 +180,36 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
     $('face-card').hidden = groups.length === 0;
   }
 
+  // The Expression picker: fade to it, and move the sliders with the face.
+  function setExpression(name, fade = reducedMotion.matches ? 0 : 0.4) {
+    face?.set(name, { fade });
+    syncSliders();
+  }
+
+  // Ends a running fade at once, so its values are where the sliders and the next avatar pick up.
+  function landFade() {
+    if (!face?.fading) return;
+    face.update(Infinity);
+    syncSliders();
+  }
+
+  function syncSliders() {
+    for (const name of expressionShapes) {
+      const w = current?.avatar.getMorph(name);
+      if (w === undefined) continue;
+      if (w === 0) weights.delete(name);
+      else weights.set(name, w);
+      const input = $(`m-${name}`);
+      if (!input) continue;
+      input.value = String(w);
+      input.nextElementSibling.textContent = w.toFixed(2);
+    }
+  }
+
   function resetFace() {
+    $('expression').value = 'neutral';
+    face?.dispose();
+    face = current ? new FaceExpression(current.avatar) : null;
     weights.clear();
     for (const input of document.querySelectorAll('#morphs input')) {
       input.value = '0';
@@ -353,10 +393,10 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
       ['Download', `${fmtMB(s.bytes)} (${fmtMB(s.gzipBytes)} gzipped)`],
       ['Textures', tex ? `${s.textures.length} × ${tex.width} px ${tex.mimeType.split('/')[1]}, ${fmtMB(s.textureBytes)}` : fmtMB(s.textureBytes)],
       ['Geometry', fmtMB(s.otherBytes)],
-      ['Triangles', fmtInt(tris)],
-      ['Bones', fmtInt(s.bones)],
-      ['Face shapes', fmtInt(s.morphTargets)],
-      ['Load time', `${fmtInt(ms)} ms`],
+      ['Triangles', fmtCount(tris)],
+      ['Bones', fmtCount(s.bones)],
+      ['Face shapes', fmtCount(s.morphTargets)],
+      ['Load time', `${fmtCount(ms)} ms`],
     ];
     $('stats').replaceChildren(
       ...rows.flatMap(([k, v]) => {
@@ -375,6 +415,8 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
     const seg = $('lods');
     const hadFocus = seg.contains(document.activeElement);
     seg.replaceChildren();
+    // One column per level the avatar has, so three levels use the full row.
+    seg.style.gridTemplateColumns = `repeat(${record.lods.length}, minmax(0, 1fr))`;
     for (const l of record.lods) {
       const s = record.report.lods[l];
       const id = `lod-${l}`;
@@ -392,12 +434,26 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
       const size = document.createElement('span');
       size.className = 'seg-size';
       size.textContent = fmtMB(s.bytes);
-      label.append(name, size);
+      // What the level is, from the report, readable before it is loaded:
+      // the compact line in the picker, the full words in the radio's name
+      // and title, and the chosen level's sentence as its description.
+      const detail = document.createElement('span');
+      detail.className = 'seg-detail';
+      detail.textContent = lodSummary(s, { compact: true });
+      const summary = lodSummary(s);
+      if (summary) {
+        label.title = `${l}: ${summary}`;
+        input.setAttribute('aria-label', `${l}, ${fmtMB(s.bytes)}, ${summary}`);
+      }
+      input.setAttribute('aria-describedby', 'lod-note');
+      if (l === 'full') label.classList.add('seg-variant');
+      label.append(name, size, detail);
       input.addEventListener('change', () => {
         if (input.checked) navigate(viewerHref(record.id, l), { replace: true });
       });
       seg.append(input, label);
     }
+    $('lod-note').textContent = lodNote(record.report.lods, lod);
     if (hadFocus) seg.querySelector('input:checked')?.focus();
     const i = avatars.indexOf(record);
     const prev = avatars[(i - 1 + avatars.length) % avatars.length];
@@ -448,6 +504,7 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
   }
 
   async function load(record, lod) {
+    $('picture').disabled = true;
     const token = ++loadToken;
     loadParams = params;
     document.body.dataset.ready = '';
@@ -502,6 +559,8 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
       avatar.dispose();
       return;
     }
+    landFade();
+    face = null;
     if (current) {
       current.animator?.dispose();
       current.avatar.dispose();
@@ -525,9 +584,13 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
     if (!sameAvatar) frame(avatar.scene);
     buildSliders();
     applyWeights();
+    face = new FaceExpression(avatar);
+    const picked = $('expression').value;
+    if (picked !== 'neutral' && picked !== 'custom') setExpression(picked, 0);
     if (talking) setTalking(true);
     showStats(record, lod, avatar, performance.now() - t0);
     renderer.compile(scene, camera);
+    $('picture').disabled = false;
     setLoading(null);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -536,14 +599,68 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
     );
   }
 
+  const dialog = $('picture-options');
+  const link = $('open-png');
+  const status = $('picture-status');
+  const save = $('save-png');
+  let pictureSession = 0;
+  $('picture').onclick = () => {
+    // A previous encoder can still be running when the dialog reopens.
+    pictureSession++;
+    clearPicture();
+    save.removeAttribute('aria-disabled');
+    dialog.showModal();
+  };
+  function clearPicture() {
+    if (!link.hidden) URL.revokeObjectURL(link.href);
+    link.hidden = true;
+    link.removeAttribute('href');
+    status.textContent = '';
+  }
+  dialog.onclose = () => {
+    // The close event is queued and may arrive after a new showModal().
+    if (!dialog.open) clearPicture();
+  };
+  save.onclick = async () => {
+    if (save.getAttribute('aria-disabled') === 'true') return;
+    const session = pictureSession;
+    clearPicture();
+    save.setAttribute('aria-disabled', 'true');
+    status.textContent = 'Preparing PNG…';
+    const filename = `${current.record.id}-${current.animator ? anim.clip : 'pose'}.png`;
+    try {
+      const png = await picture(renderer, scene, camera, ground, Number($('picture-size').value), $('transparent').checked);
+      if (!dialog.open || session !== pictureSession) return;
+      link.href = URL.createObjectURL(png);
+      link.hidden = false;
+      status.textContent = 'PNG ready.';
+      // Keep a direct link for mobile browsers that block the download.
+      const download = document.createElement('a');
+      download.href = link.href;
+      download.download = filename;
+      download.click();
+    } catch {
+      if (dialog.open && session === pictureSession) status.textContent = 'Could not save the picture. Try a smaller size.';
+    } finally {
+      if (session === pictureSession) save.removeAttribute('aria-disabled');
+    }
+  };
+
   // ---------- loop ----------
 
   function tick() {
     // The display density can change without a resize event.
     const pixelRatio = Math.min(devicePixelRatio, 2);
-    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+    if (renderer.getPixelRatio() !== pixelRatio) {
+      renderer.setPixelRatio(pixelRatio);
+      showPictureSize();
+    }
     const now = seconds();
     current?.animator?.update(Math.min(0.1, now - lastTick));
+    if (face?.fading) {
+      face.update(Math.min(0.1, now - lastTick));
+      syncSliders();
+    }
     lastTick = now;
     if (talking) talkFrame(now);
     controls.update();
@@ -555,6 +672,7 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
   setLighting('studio');
   $('lighting').addEventListener('change', (e) => setLighting(e.target.value));
   $('reset').addEventListener('click', resetFace);
+  $('expression').addEventListener('change', (e) => setExpression(e.target.value));
   $('anim-loop').addEventListener('click', () => {
     anim.loop = !anim.loop;
     $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
@@ -627,6 +745,7 @@ export function createViewer({ avatars, navigate, avatarTags, viewerHref }) {
       await load(record, lod);
     },
     hide() {
+      dialog.close();
       renderer.setAnimationLoop(null);
       if (talking) setTalking(false);
     },

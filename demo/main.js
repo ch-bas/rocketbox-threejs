@@ -473,7 +473,11 @@ function showGallery(traversal = false) {
 
 // ---------- start ----------
 
+const examplesLink = $('examples-link');
+const fallbackExamplesHref = examplesLink.getAttribute('href');
+
 async function init() {
+  examplesLink.setAttribute('href', `./${EXAMPLES_HASH}`);
   let report = null;
   try {
     const res = await fetch('./report.json');
@@ -518,7 +522,7 @@ async function init() {
     return route({ traversal: true });
   });
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || document.body.dataset.view !== 'viewer' || e.defaultPrevented) return;
+    if (e.key !== 'Escape' || document.body.dataset.view !== 'viewer' || e.defaultPrevented || $('picture-options').open) return;
     const t = e.target;
     if (t instanceof HTMLElement && t.closest('input:not([type=range]):not([type=radio]), select, textarea')) return;
     navigate(location.pathname);
@@ -528,6 +532,8 @@ async function init() {
 }
 
 init().catch((err) => {
+  document.documentElement.classList.remove('js');
+  examplesLink.setAttribute('href', fallbackExamplesHref);
   console.error(err);
   $('count').textContent = `Something went wrong: ${err.message}`;
 });

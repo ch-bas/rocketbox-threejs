@@ -177,6 +177,8 @@ Di aplikasi Anda, jalankan `npm install ../rocketbox-threejs/src` (atau gunakan 
 export default { resolve: { dedupe: ['three'] } };
 ```
 
+Loader juga bekerja dengan `WebGPURenderer` milik three: diuji dengan three r187, di WebGPU dan di fallback WebGL 2-nya. Impor dari `three/webgpu`, panggil `await renderer.init()` sebelum frame pertama, dan pastikan `three` dan `three/webgpu` adalah satu salinan three yang sama. Lihat [Renderer](docs/api.md#renderers).
+
 Berkas `.glb` tidak disimpan di git. Ambil dari [zip rilis](#unduhan), atau build sendiri (lihat [Membangun dari sumber](#membangun-dari-sumber)), lalu sajikan dari aplikasi Anda, misalnya dari `/avatars/`.
 
 ### Memuat avatar
@@ -189,6 +191,26 @@ scene.add(avatar.scene);
 ```
 
 `lod` bernilai `'high'`, `'mid'` (bawaan), `'low'`, atau `'full'`. Gunakan `id` yang tidak kosong. Query pada `baseUrl` tetap berada di akhir URL berkas. `loadAvatar` juga menerima URL biasa (`'/avatars/Female_Adult_01.full.glb'`) dan, secara opsional, `GLTFLoader` milik Anda sendiri, yang harus sudah diatur dengan decoder meshopt.
+
+Saat pilihan yang lebih baru mendahului sebuah pemuatan (misalnya di pemilih avatar), batalkan dengan `AbortSignal`: pemuatan ditolak dengan `AbortError`, unduhan berhenti, dan pustaka membebaskan apa yang sudah dimuatnya. `loadClipSet` juga menerima `signal`.
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // pemuatan yang tersusul berhenti, dan apa yang sudah dimuatnya dibebaskan
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // sekaligus mengeluarkannya dari scene
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
 
 ### Mengatur bentuk wajah
 
@@ -241,7 +263,7 @@ if (walk) {
 }
 ```
 
-`direction` adalah `Vector3` satuan di bidang tanah; avatar menghadap +Z. `clipSkeletonFor` mengembalikan `'female'`, `'male'`, atau `null`. Empat avatar wanita dibangun di atas kerangka pria, dan fungsi ini menemukan set yang tepat untuk mereka. Berkas klip memerlukan decoder meshopt: `loadClipSet` membuat `GLTFLoader` dengan decoder tersebut, atau menerima milik Anda sendiri sebagai `{ loader }`.
+`direction` adalah `Vector3` satuan di bidang tanah; avatar menghadap +Z. `clipSkeletonFor` mengembalikan `'female'`, `'male'`, atau `null`. Empat avatar wanita dibangun di atas kerangka pria, dan fungsi ini menemukan set yang tepat untuk mereka. Berkas klip memerlukan decoder meshopt: `loadClipSet` membuat `GLTFLoader` dengan decoder tersebut, atau menerima milik Anda sendiri sebagai `{ loader }`. Panggilan dengan URL dan loader yang sama berbagi satu set; perlakukan klipnya sebagai hanya-baca. Gunakan [`clearClipSetCache`](docs/api.md#clearclipsetcacheurl-options) untuk melepas entri yang tersimpan di cache.
 
 `AvatarAnimator` juga dapat memutar `AnimationClip` lain yang track-nya menggunakan nama tulang Biped (`Bip01 Pelvis` atau `Bip01_Pelvis`, …). `Timer` menggantikan `Clock`, yang dinyatakan usang di three.js r183 (dan memunculkan peringatan). `Timer` menjadi bagian dari `three` sejak r179: pada r160 sampai r178, impor dari `three/addons/misc/Timer.js`, dan sebelum r174 hapus juga `timer.connect(document)`, karena versi itu melakukannya sendiri.
 

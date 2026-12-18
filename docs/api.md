@@ -8,10 +8,13 @@ import {
   AvatarAnimator,
   CLIP_RIG_LEG_LENGTHS,
   ClipSet,
+  EXPRESSIONS,
+  FaceExpression,
   avatarFromGltf,
   avatarLod,
   avatarUrl,
   boneKey,
+  clearClipSetCache,
   clipInfo,
   clipSetFromGltf,
   clipSetUrl,
@@ -29,10 +32,35 @@ import {
 - [Loading](#loading): `loadAvatar`, `avatarFromGltf`, `avatarUrl`, `defaultAvatarLoader`
 - [`Avatar`](#avatar)
 - [`AvatarAnimator`](#avataranimator)
+- [Face expressions](#face-expressions): `FaceExpression`, `EXPRESSIONS`
 - [`avatarLod`](#avatarlod)
 - [`boneKey`](#bonekey)
-- [Clip sets](#clip-sets): `loadClipSet`, `clipSetFromGltf`, `clipSetUrl`, `clipSkeletonFor`, `ClipSet`, `clipInfo`, `restMeasures`, `scaleRootMotion`, `CLIP_RIG_LEG_LENGTHS`
+- [Clip sets](#clip-sets): `loadClipSet`, `clearClipSetCache`, `clipSetFromGltf`, `clipSetUrl`, `clipSkeletonFor`, `ClipSet`, `clipInfo`, `restMeasures`, `scaleRootMotion`, `CLIP_RIG_LEG_LENGTHS`
 - [Types](#types)
+- [Renderers](#renderers): `WebGLRenderer` and `WebGPURenderer`
+
+## Renderers
+
+The library draws nothing itself: it loads, poses and bounds ordinary `SkinnedMesh` objects, so it works with `WebGLRenderer` (three r160 or later) and with three's `WebGPURenderer`. `WebGPURenderer` is tested with three r187, on WebGPU and on its WebGL 2 backend (`forceWebGL: true`, which it also falls back to when the browser has no WebGPU): loading, clones, face shapes, the animator with its bounds, hair and shadows look the same as under `WebGLRenderer`. CI runs the WebGL 2 backend on every push; the WebGPU backend is checked on a machine with a GPU. It is not promised on older versions of three.
+
+```js
+import * as THREE from 'three/webgpu';
+import { AvatarAnimator, loadAvatar } from 'rocketbox-threejs';
+
+const renderer = new THREE.WebGPURenderer({ antialias: true });
+await renderer.init(); // before the first frame and before a PMREMGenerator
+const pmrem = new THREE.PMREMGenerator(renderer); // three/webgpu's own
+
+const avatar = await loadAvatar({ id: 'Female_Adult_01', baseUrl: '/avatars' });
+scene.add(avatar.scene);
+const animator = new AvatarAnimator(avatar);
+renderer.setAnimationLoop(() => {
+  animator.update(timer.getDelta());
+  renderer.render(scene, camera);
+});
+```
+
+`three/webgpu` and `three` must be one copy of three, the one the loader and GLTFLoader import: with npm and a bundler they are (both build on `three.core.js`); with an import map, point both at the same folder, as three's WebGPU examples do (`"three": ".../build/three.webgpu.js"`). The differences found, and how CI checks this, are in the wiki's [Materials and rendering tips](wiki/Materials-and-rendering-tips.md#webgpurenderer) and [`examples/vite-library`](../examples/vite-library/) (`?renderer=webgpu`).
 
 ## Loading
 
@@ -46,7 +74,8 @@ Loads an avatar file and wraps it in an [`Avatar`](#avatar).
 
 - `source`: a URL, or an [`AvatarRef`](#avatarref) (`{ id, lod?, baseUrl? }`) that resolves through [`avatarUrl`](#avatarurlref).
 - `options.loader`: a `GLTFLoader` of your own, for example one with a `LoadingManager`. It must have the meshopt decoder set (`loader.setMeshoptDecoder(MeshoptDecoder)`), because every converted file uses `EXT_meshopt_compression`. When left out, [`defaultAvatarLoader()`](#defaultavatarloader) is used.
-- `options.onProgress`: passed to `GLTFLoader.loadAsync`. On a compressed response (a host that gzip-encodes `.glb` files, as GitHub Pages does) the event's `total` is the compressed `Content-Length` while `loaded` counts decoded bytes, so `loaded / total` reaches 1 before the file has arrived; divide `loaded` by the file's decoded size when you know it.
+- `options.onProgress`: passed to `GLTFLoader.loadAsync`; with a `signal`, called as the bytes arrive, as three's `FileLoader` does. On a compressed response (a host that gzip-encodes `.glb` files, as GitHub Pages does) the event's `total` is the compressed `Content-Length` while `loaded` counts decoded bytes, so `loaded / total` reaches 1 before the file has arrived; divide `loaded` by the file's decoded size when you know it.
+- `options.signal`: an `AbortSignal` that cancels the load. See [Cancelling a load](#cancelling-a-load).
 - `options.castShadow`, `options.receiveShadow`, `options.hair`: see [`AvatarOptions`](#avataroptions).
 
 If loading fails, the error names the URL and keeps the loader's error as `cause`. Its hint follows the cause: a 404 or an HTML page served for a missing file points at the path, while a loader without the meshopt decoder is told to set one. An empty URL is refused before loading, and a file with no meshes (a clip set, say) is refused instead of giving an avatar with nothing in it.
@@ -62,6 +91,32 @@ const full = await loadAvatar({ id: 'Female_Adult_01', lod: 'full', baseUrl: '/a
 const same = await loadAvatar('/avatars/Female_Adult_01.full.glb');
 ```
 
+#### Cancelling a load
+
+When `options.signal` aborts, the promise rejects with the signal's reason: a `DOMException` named `AbortError`, unless you passed `abort()` a reason of your own. An already aborted signal rejects before anything is fetched. The download stops, and a file that was already being parsed is freed when the parse ends (three cannot stop a parse half way), so an overtaken load never hands you an avatar to dispose.
+
+With a signal, a stock `GLTFLoader` fetches the file through `fetch` instead of three's `FileLoader`, which cannot cancel one load on its own. The loader's `path`, `resourcePath`, `requestHeader` and `withCredentials` are honoured, and so is its `LoadingManager`: the URL modifier applies, the manager sees one item (the resolved URL), and on three r179 and later `manager.abort()` stops the fetch too (the load then fails as it would without a signal). An aborted load ends its manager item without calling `onError`. A failed response throws an error shaped like three's `HttpError` (with `response`), kept as the `cause`. Two differences from a load without a signal: three's `Cache` is not used, and two loads of one URL at the same time download it twice, where `FileLoader` shares one request.
+
+A loader that is not a stock `GLTFLoader` (a subclass with its own `load` or `loadAsync`, adding auth or a cache, say, or an object of another shape) loads through its own `loadAsync` as usual: the call still rejects at once on abort, but the download runs to its end, and the file is freed when it arrives.
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // the overtaken load stops, and what it loaded is freed
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // also takes it out of the scene
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
+
 ### `avatarFromGltf(gltf, options?)`
 
 ```ts
@@ -72,6 +127,8 @@ function avatarFromGltf(
 ```
 
 Wraps a glTF you loaded yourself (or anything with a `scene`). It takes ownership: from then on the returned `Avatar` owns the scene's geometries, materials and textures and frees them in `dispose()`. A second handle on the same scene shares them with the first: they are freed when the last handle or clone is disposed, and the scene stays in place until the last handle on it is disposed.
+
+Disposing the last handle consumes the glTF: it closes the decoded images (the `ImageBitmap`s GLTFLoader makes in browsers), which can never be uploaded again, so wrapping the same glTF, or a copy of its scene that shares its textures, then throws. To wrap a glTF again later (React StrictMode mounts, cleans up and mounts again; React Three Fiber's `useLoader` caches the glTF), dispose with [`{ keepImages: true }`](#disposeoptions). Resources are counted across handles: two scenes that share geometries, materials, textures or the images behind them (a `SkeletonUtils.clone` of the scene, or `texture.clone()`, which shares the image), each wrapped on its own, free and close them only when the last of the two is disposed. The check looks at the image a texture draws now: once you give it a new image, the glTF can be wrapped again.
 
 Wrap only a glTF that nothing else holds on to. A loader cache such as drei's `useGLTF` hands the same scene to every caller, and the avatar's `dispose()` would free textures and geometry that the cache, and everything else that took the scene from it, still use. Load with `loadAvatar` (or a `GLTFLoader` of your own) instead, and share copies with `clone()`.
 
@@ -155,23 +212,25 @@ clone(): Avatar;
 
 A second copy with its own bones and face weights (three's `SkeletonUtils.clone`). Geometries, materials and textures are shared and reference counted: they are freed when the last copy is disposed. Throws when the avatar is already disposed.
 
-### `dispose()`
+### `dispose(options?)`
 
 ```ts
-dispose(): void;
+dispose(options?: { keepImages?: boolean }): void;
 ```
 
 Removes `scene` from its parent and disposes the skeletons' bone textures. The geometries, materials and textures are disposed too, unless a clone still uses them. When another handle shares this scene, the scene stays in place with its skeletons until that handle is disposed too. Calling it twice does nothing.
+
+The last handle's dispose also closes the decoded images, which consumes the glTF (see [`avatarFromGltf`](#avatarfromgltfgltf-options)). With `keepImages: true` the images stay open, so the glTF can be wrapped again; their memory is then freed only when nothing references them.
 
 ## `AvatarAnimator`
 
 Plays clips on one avatar with crossfades. Tracks are matched to bones by [`boneKey`](#bonekey), so a clip whose tracks say `Bip01 L Thigh` (3ds Max, FBXLoader) plays on the `Bip01_L_Thigh` node GLTFLoader created.
 
 ```ts
-new AvatarAnimator(target: Avatar | Object3D, options?: AvatarAnimatorOptions);
+new AvatarAnimator(target: AvatarTarget, options?: AvatarAnimatorOptions);
 ```
 
-`target` is an `Avatar` or any object whose descendants are the bones.
+`target` is a scene handle (see [`AvatarTarget`](#avatartarget)) or a three.js object whose descendants are the bones.
 
 Quaternion tracks set a bone's rotation outright; they are not added to the rest pose. A hand-made clip must therefore start from the bones' rest quaternions and turn them from there (for example `bone.quaternion.clone().multiply(turn)`, read before anything plays), or the bones snap to the identity rotation, which on a Biped rig twists the limbs. Clips converted from the Rocketbox animation files already hold full rotations. A rig that lacks some bones (the face bones on Female_Adult_16, Police_Female_01 and Police_Male_02) works too: tracks for the missing bones are dropped (see `bind`), and a `rootBone` the rig does not have is ignored.
 
@@ -184,6 +243,7 @@ Quaternion tracks set a bone's rotation outright; they are not added to the rest
 | `fade` | `0.3` | Default crossfade, in seconds. |
 | `rootPositionOnly` | `true` | Keep position tracks only on the root nodes, so every bone keeps this avatar's own lengths. `false` applies every position track. |
 | `bounds` | `true` | Keep the skinned meshes' bounding spheres around the body, so the avatar is culled and picked where it is; see [Bounds and culling](#bounds-and-culling). `false` leaves the bounds to you. |
+| `warnUnmatched` | `true` | Warn once per clip when `play` is given a clip that matches no bone of the avatar (see [`bindReport`](#bindreportclip-inplace)). `false` turns the warning off. |
 
 | Property | Type | |
 |---|---|---|
@@ -217,6 +277,57 @@ bind(clip: AnimationClip, inPlace?: boolean): AnimationClip;
 
 The clip rewritten for this avatar: track names point at its bones (by uuid when a bone's name holds a character track paths reserve, `[ ] . : /`), tracks for bones it lacks are dropped (a track for a non-bone node is kept when a node of that name exists, such as a face-shape track on a mesh), position tracks stay only on the root nodes unless `rootPositionOnly` is `false`, and with `inPlace` the root's horizontal travel is held at the first frame. Tracks without a node name (`.morphTargetInfluences[…]`) are kept as they are. The rewritten tracks share the source clip's keyframe arrays; only an in-place root position track gets values of its own. "Up" for `inPlace` is taken from the pose the avatar is in when the animator is made, its rest pose on a freshly loaded avatar. The result is cached per clip and per `inPlace` value; the source clip is not changed. Throws when it is not given a clip, as `play` does.
 
+The bound clip is shared: every animator whose avatar would get exactly the same tracks (its clones, wherever they stand and however they are turned, and avatars that name their bones alike) gets the same `AnimationClip` object, so a crowd that plays one clip holds its track objects once, not once per avatar. The in-place "up" is read from the rotations below the avatar's root, so an armature turned differently at rest gets its own bound clip. The shared bound clips last as long as the source clip; at most 32 rig kinds share those of one clip (more bind for themselves), and a rig whose bones are bound by uuid never shares. Treat it as read-only, like the clips of a [`ClipSet`](#clipset). Each animator's mixer still makes its own action for it; [`release`](#releaseclip) lets go of those.
+
+To see what was dropped and why, use `bindReport`.
+
+### `bindReport(clip, inPlace?)`
+
+```ts
+bindReport(clip: AnimationClip, inPlace?: boolean): BindReport;
+```
+
+Binds the clip as `bind` does and says what it made of it: the source track names it kept, those it dropped because the avatar has no node of that name (`missing`), the position tracks it dropped because of `rootPositionOnly` (`positionsDropped`), and `unmatched` when the clip names nodes the avatar lacks and matches neither a bone nor a face shape on a mesh, so it plays as nothing. A track on another node of the avatar, such as `Armature.quaternion`, is kept but is no match. That is what a clip made for another rig does (`mixamorig:Hips`, `mixamorigLeftArm`, …): the Rocketbox rigs name their bones `Bip01 …` (`Bip01_Pelvis` once GLTFLoader has loaded them). A clip that only lacks some bones, such as the face bones on the 53- and 64-bone rigs, or that only has face-shape tracks, is not unmatched. `bindReport` never warns.
+
+`play` warns about an unmatched clip with `console.warn`, once per clip however many animators play it, naming the first three dropped tracks and a bone of the avatar:
+
+```text
+rocketbox-threejs: clip "dance" matches no bone and plays as nothing. It names mixamorig:Hips.quaternion, mixamorigLeftArm.quaternion, mixamorigRightArm.quaternion (+1); the avatar has bones like "Bip01_Pelvis". See bindReport(clip); warnUnmatched: false silences this.
+```
+
+ The action still plays (and stands still), as before. The `warnUnmatched` option turns the warning off.
+
+```ts
+const report = animator.bindReport(dance);
+if (report.unmatched) console.log('dropped', report.missing);
+```
+
+| [`BindReport`](#bindreport) | Type | |
+|---|---|---|
+| `clip` | `AnimationClip` | The bound clip, as `bind` returns it. |
+| `kept` | `readonly string[]` | Source track names that were kept, in the source clip's order. |
+| `missing` | `readonly string[]` | Source track names dropped because the avatar has no node of that name. |
+| `positionsDropped` | `readonly string[]` | Position tracks dropped because their bone is not a root (see `rootPositionOnly`). |
+| `unmatched` | `boolean` | True when tracks name nodes the avatar lacks and none matches a bone or a face shape on a mesh. |
+
+### `release(clip)`
+
+```ts
+release(clip: AnimationClip): boolean;
+```
+
+Lets go of a clip this animator has played or bound: its bound clips (normal and in place), the copies a restart made, and the mixer's actions and bindings for them, so `mixer.stats.actions.total` goes down. Give the clip you passed to `play` or `bind`, the bound clip, or the clip of an action `play` returned (after a restart, a copy of the bound clip). A clip that holds part of the pose now (playing, fading in or out, or holding the last frame of a play-once clip) is not released, and `release` returns `false`: `stop` it first. It returns `true` when it released something. Playing the clip again later binds it again, from the shared bound clip.
+
+Without it, an animator keeps one action per clip it has ever played until `dispose`, so an avatar that goes through all 25 clips of a set holds 25 actions with one in use.
+
+### `releaseIdle()`
+
+```ts
+releaseIdle(): number;
+```
+
+Releases every clip that holds no part of the pose now (see `release`) and returns how many. Call it now and then on avatars that go through many clips, for example after each crossfade has ended.
+
 ### `stop(fade?)`
 
 ```ts
@@ -231,7 +342,7 @@ Fades the current action out over `fade` seconds (the animator's `fade` when lef
 update(delta: number): void;
 ```
 
-Runs the crossfades, advances the mixer and moves the meshes' bounding spheres to the pelvis (see [Bounds and culling](#bounds-and-culling)). Call it once per frame with the seconds since the last. three's `Timer` measures them (`Clock` is deprecated since r183):
+Runs the crossfades, advances the mixer and moves the meshes' bounding spheres to the pelvis (see [Bounds and culling](#bounds-and-culling)). Fade durations use the magnitude of `mixer.timeScale`: zero pauses a fade, at half speed a fade takes twice as long, and reverse playback still fades toward the target weight. Call it once per frame with the seconds since the last. three's `Timer` measures them (`Clock` is deprecated since r183):
 
 ```ts
 import { Timer } from 'three'; // r179 or later, see below
@@ -253,7 +364,7 @@ renderer.setAnimationLoop((time) => {
 dispose(): void;
 ```
 
-Stops every action and uncaches the mixer's bindings. The avatar is not touched, except that its meshes' bounding spheres are handed back to three (set to `null`), which computes them again in the pose of the next frame it draws.
+Stops every action, uncaches the mixer's bindings and forgets every clip the animator bound. The avatar is not touched, except that its meshes' bounding spheres are handed back to three (set to `null`), which computes them again in the pose of the next frame it draws.
 
 ### Bounds and culling
 
@@ -278,15 +389,90 @@ Why this and not something simpler, measured in Chromium on an Apple M3 Pro, `Fe
 
 The first column of numbers is the cost of keeping the bounds; a whole frame (update and draw) takes 0.8 ms for one avatar and 16 to 18 ms for 200 on screen whichever way the bounds are kept, except for the 137 ms of recomputing them.
 
+## Face expressions
+
+Seven named expressions, made of ARKit face shapes, and a class that fades between them. The shapes are on every avatar at every level, including the three rigs without face bones.
+
+![Seven expressions on Female_Adult_01, Male_Adult_01 and Female_Child_01 at mid, 256 px a face](images/expressions.webp)
+
+```ts
+import { FaceExpression } from 'rocketbox-threejs';
+
+const face = new FaceExpression(avatar);
+face.set('happy'); // fades in over 0.3 s
+face.set('surprised', { fade: 0.15, weight: 0.7 });
+
+// each frame
+face.update(delta);
+```
+
+### `FaceExpression`
+
+```ts
+class FaceExpression {
+  constructor(avatar: Avatar);
+  readonly avatar: Avatar;
+  readonly fading: boolean;
+  set(expression: ExpressionName | Readonly<Record<string, number>>, options?: ExpressionSetOptions): void;
+  update(delta: number): void;
+  dispose(): void;
+}
+```
+
+Sets an expression on one avatar. It writes only the shapes the expression uses, so visemes from lip sync, blinks and your own `setMorph` calls on other shapes keep their values. `fading` is `true` while a fade runs.
+
+#### `set(expression, options?)`
+
+Fades from the face as it is to `expression`: a name from [`EXPRESSIONS`](#expressions) or a table of weights by the file's own shape names (`{ AK_25_JawOpen: 0.4 }`; names the file does not have are skipped). Each shape starts from the value it has, so a second `set` during a fade turns it round without a jump. Shapes of the last expression that the new one does not use fade to 0, and are then left alone. `neutral` holds no shapes, so it fades the last expression out. The options are [`ExpressionSetOptions`](#expressionsetoptions): `weight` scales every shape (the result is clamped to 0 to 1), `fade` is in seconds (default 0.3; 0, a negative number, `NaN` or `Infinity` set the expression at once). Throws a `RangeError` for an unknown name.
+
+#### `update(delta)`
+
+Moves a fade on by `delta` seconds; call it each frame. Between fades it writes nothing.
+
+**A shape two things write:** an expression and lip sync can both use a shape (`surprised` opens the jaw with `AK_25_JawOpen`, and so do the visemes' mouths). The later write wins. While a fade runs, `update` writes the expression's shapes each call, so call it before your lip sync if the mouth should win; once the fade is over, it leaves them alone until the next `set`.
+
+#### `dispose()`
+
+Sets the shapes it holds back to 0 at once, without a fade, and stops: `set` and `update` do nothing after it. Other shapes keep their values. Calling it twice does nothing. It does not dispose the avatar.
+
+#### One face, one `FaceExpression`
+
+Use one `FaceExpression` per avatar. Two on the same avatar each think they hold their shapes, so they write over each other and neither fades the other's shapes out. The same goes for a copy: `avatar.clone()` taken during a fade keeps the half-faded weights, and a new `FaceExpression` on the clone holds nothing, so setting `neutral` there does not clear them; call `resetMorphs()` on the clone first, or set the expression you want with `fade: 0`.
+
+### `EXPRESSIONS`
+
+```ts
+const EXPRESSIONS: Readonly<Record<ExpressionName, Readonly<Record<string, number>>>>;
+```
+
+The weights of each named expression, by ARKit shape name (`AK_44_MouthSmileLeft: 1`). They were tuned by renders like the one above, on a woman, a man and a child at `mid`, and checked at `low` (the cut-down faces show the same expressions) and on Female_Adult_16, Police_Female_01 and Police_Male_02, whose rigs lack the face bones: the shapes are there and move, though a burqa, a visor or a balaclava hides most of the face. No expression uses the blink or gaze shapes (`AK_09_EyeBlinkLeft`, `AK_11_EyeLookDownLeft` and the other `EyeBlink` and `EyeLook` shapes), so a blinker and a look-at can run on top at any time: happy narrows the eyes with `EyeSquint`, not with a half blink. Copy a table and change it to make your own:
+
+```ts
+face.set({ ...EXPRESSIONS.happy, AK_25_JawOpen: 0.3 }); // a broader smile
+```
+
+### `ExpressionName`
+
+```ts
+type ExpressionName = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'disgusted';
+```
+
+### `ExpressionSetOptions`
+
+```ts
+interface ExpressionSetOptions {
+  weight?: number;
+  fade?: number;
+}
+```
+
 ## `avatarLod`
 
 ```ts
-type LodTarget = Object3D | { readonly scene: Object3D };
-
 function avatarLod(
   camera: Camera,
-  avatar: LodTarget,
-  levels: { mid: LodTarget; low: LodTarget },
+  avatar: AvatarTarget,
+  levels: { mid: AvatarTarget; low: AvatarTarget },
   distances: AvatarLodDistances | number,
 ): 'mid' | 'low';
 ```
@@ -335,6 +521,18 @@ function loadClipSet(url: string, options?: LoadClipSetOptions): Promise<ClipSet
 
 Loads a clip file and returns a [`ClipSet`](#clipset). `options.loader` is your own `GLTFLoader`; it must have the meshopt decoder set, because the clip files use `EXT_meshopt_compression`. When left out, one shared loader with the decoder is made on first use. See [`LoadClipSetOptions`](#loadclipsetoptions). A failed load throws as `loadAvatar` does: the error names the URL, keeps the loader's error as `cause`, and hints at the path or at the missing decoder, as the cause says. An empty URL is refused before loading, and a file with no clips (an avatar, say) is refused instead of giving an empty set.
 
+`options.signal` cancels this call as it does for [`loadAvatar`](#cancelling-a-load): it rejects with the signal's reason (an `AbortError` by default). The load is shared, so one cancelled call never breaks the others: the download stops only when every call waiting on it was cancelled, and then the entry is dropped so the next call starts afresh. A call without a signal keeps the load going. The fetch can be stopped only when the first call had a signal and no call without one joined; otherwise the load runs to its end (through the loader as before when the first call had no signal). A call whose signal aborts after the set arrived changes nothing.
+
+Calls with the same URL string and loader share one set, including concurrent calls. Different loaders do not share sets. Treat the shared set and its clips as read-only; clone a clip before editing it. Failed loads are not cached. The cache key is the exact URL string passed in: `'./x.glb'` and `'x.glb'` are separate entries, and a cached relative URL is not resolved again if the page address changes. Sets loaded by the default loader stay cached for the life of the page unless cleared with [`clearClipSetCache`](#clearclipsetcacheurl-options); a load that never settles also stays cached until cleared.
+
+### `clearClipSetCache(url, options?)`
+
+```ts
+function clearClipSetCache(url: string, options?: LoadClipSetOptions): void;
+```
+
+Drops one cache entry. Pass the same URL and, if applicable, the same custom loader. The next load parses a new set. This does not mutate sets already held by callers or cancel a pending load. Clear an entry before reloading if you changed the custom loader's settings for the same URL.
+
 ### `clipSetFromGltf(gltf)`
 
 ```ts
@@ -361,7 +559,7 @@ clipSetUrl('male', '/animations/?v=2'); // '/animations/rocketbox-anims-male.glb
 ### `clipSkeletonFor(avatar)`
 
 ```ts
-function clipSkeletonFor(avatar: Avatar | Object3D): ClipSkeleton | null;
+function clipSkeletonFor(avatar: AvatarTarget): ClipSkeleton | null;
 ```
 
 `'female'` or `'male'` when the avatar is built on that clip set's skeleton (leg length within 0.5 % of the reference rig's, see [`CLIP_RIG_LEG_LENGTHS`](#clip_rig_leg_lengths)), else `null` (children: choose by gender, as in the example above). Four women use the male skeleton (`Police_Female_01`, `Fire_Female_01` to `03`), and this finds the male set for them.
@@ -408,7 +606,7 @@ The clip's [`ClipInfo`](#clipinfo), or `null` when there is no such clip or it c
 #### `scaleFor(avatar)`
 
 ```ts
-scaleFor(avatar: Avatar | Object3D): number;
+scaleFor(avatar: AvatarTarget): number;
 ```
 
 How much the pelvis track must be scaled for this avatar: its hip height over the clips' rig's, so the feet meet the ground as they did on the rig. `1` when either height is unknown, and also when the scale is within 0.5 % of 1 (the same skeleton plays as stored).
@@ -416,7 +614,7 @@ How much the pelvis track must be scaled for this avatar: its hip height over th
 #### `clipFor(name, avatar)`
 
 ```ts
-clipFor(name: string, avatar: Avatar | Object3D): AnimationClip | undefined;
+clipFor(name: string, avatar: AvatarTarget): AnimationClip | undefined;
 ```
 
 The clip with its pelvis track scaled to the avatar (see `scaleFor`), cached per clip and scale; the stored clip itself when no scaling is needed, and `undefined` when there is no clip of that name.
@@ -434,10 +632,10 @@ The info is in the file as glTF extras. GLTFLoader copies them to `clip.userData
 ### `restMeasures(avatar)`
 
 ```ts
-function restMeasures(target: Avatar | Object3D): RestMeasures | null;
+function restMeasures(target: AvatarTarget): RestMeasures | null;
 ```
 
-The [`RestMeasures`](#restmeasures) of the bind pose, in metres, read from the skin (unchanged while the avatar plays), or `null` without `Bip01 Pelvis`, `Bip01 L Foot` and `Bip01 L Toe0`. `target` is an `Avatar` or any object whose descendants hold the skinned mesh.
+The [`RestMeasures`](#restmeasures) of the bind pose, in metres, read from the skin (unchanged while the avatar plays), or `null` without `Bip01 Pelvis`, `Bip01 L Foot` and `Bip01 L Toe0`. `target` is a scene handle (see [`AvatarTarget`](#avatartarget)) or a three.js object whose descendants hold the skinned mesh.
 
 ### `scaleRootMotion(clip, scale)`
 
@@ -503,6 +701,7 @@ Body measures of a rig in its bind (rest) pose. `legLength` tells the two clip s
 ```ts
 interface LoadClipSetOptions {
   loader?: GLTFLoader; // your own; it needs the meshopt decoder
+  signal?: AbortSignal; // cancels this call
 }
 ```
 
@@ -537,6 +736,14 @@ The levels the pipeline writes for every avatar, as `<id>.<lod>.glb`:
 
 `AvatarRef.lod` takes any of them; `mid` is the default.
 
+### `AvatarTarget`
+
+```ts
+type AvatarTarget = Object3D | { readonly scene: Object3D };
+```
+
+The animator, clip helpers and LOD accept a bare three.js object or a scene handle, including an avatar from another copy of the package.
+
 ### `AvatarRef`
 
 ```ts
@@ -570,6 +777,7 @@ interface HairOptions {
 interface LoadAvatarOptions extends AvatarOptions {
   loader?: GLTFLoader;
   onProgress?: (event: ProgressEvent) => void;
+  signal?: AbortSignal; // see "Cancelling a load"
 }
 ```
 
@@ -591,8 +799,23 @@ interface AvatarAnimatorOptions {
   fade?: number;
   rootPositionOnly?: boolean;
   bounds?: boolean;
+  warnUnmatched?: boolean;
 }
 ```
+
+### `BindReport`
+
+```ts
+interface BindReport {
+  readonly clip: AnimationClip;
+  readonly kept: readonly string[];
+  readonly missing: readonly string[];
+  readonly positionsDropped: readonly string[];
+  readonly unmatched: boolean;
+}
+```
+
+What [`bindReport`](#bindreportclip-inplace) returns.
 
 ### `PlayOptions`
 

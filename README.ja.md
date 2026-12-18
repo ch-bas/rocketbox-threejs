@@ -177,6 +177,8 @@ npm run build:lib   # src/dist/ を出力します。クローン直後はこれ
 export default { resolve: { dedupe: ['three'] } };
 ```
 
+ローダーは three の `WebGPURenderer` でも動作します。three r187 で、WebGPU とその WebGL 2 フォールバックの両方でテストしています。`three/webgpu` から import し、最初のフレームの前に `await renderer.init()` を呼び、`three` と `three/webgpu` が同じ 1 つの three になるようにしてください。詳しくは[レンダラー](docs/api.md#renderers)を参照してください。
+
 `.glb` ファイルは git には含まれていません。[リリースの zip](#ダウンロード) から入手するか、自分でビルドし（[ソースからビルドする](#ソースからビルドする)を参照）、たとえば `/avatars/` からアプリで配信してください。
 
 ### アバターを読み込む
@@ -189,6 +191,26 @@ scene.add(avatar.scene);
 ```
 
 `lod` には `'high'`、`'mid'`（デフォルト）、`'low'`、`'full'` を指定します。`id` には空でない値を指定してください。`baseUrl` に付けたクエリは、ファイル URL の末尾に残ります。`loadAvatar` は通常の URL（`'/avatars/Female_Adult_01.full.glb'`）も受け付け、独自の `GLTFLoader` を任意で渡すこともできます。その場合は meshopt デコーダーを設定しておく必要があります。
+
+新しい選択が読み込みを追い越したとき（アバター選択など）は、`AbortSignal` で取り消せます。読み込みは `AbortError` で reject され、ダウンロードは止まり、すでに読み込んだものはライブラリが解放します。`loadClipSet` も `signal` を受け取ります。
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // 追い越された読み込みは止まり、読み込んだものは解放される
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // シーンからも取り除かれる
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
 
 ### フェイスシェイプを設定する
 
@@ -241,7 +263,7 @@ if (walk) {
 }
 ```
 
-`direction` は地面上の単位 `Vector3` で、アバターは +Z を向いています。`clipSkeletonFor` は `'female'`、`'male'`、`null` のいずれかを返します。4 人の女性は男性用スケルトンで作られていますが、この関数は彼女たちにも正しいセットを見つけます。クリップファイルには meshopt デコーダーが必要です。`loadClipSet` はデコーダー付きの `GLTFLoader` を自動で作成しますが、`{ loader }` で独自のものを渡すこともできます。
+`direction` は地面上の単位 `Vector3` で、アバターは +Z を向いています。`clipSkeletonFor` は `'female'`、`'male'`、`null` のいずれかを返します。4 人の女性は男性用スケルトンで作られていますが、この関数は彼女たちにも正しいセットを見つけます。クリップファイルには meshopt デコーダーが必要です。`loadClipSet` はデコーダー付きの `GLTFLoader` を自動で作成しますが、`{ loader }` で独自のものを渡すこともできます。同じ URL とローダーでの呼び出しは 1 つのセットを共有するため、そのクリップは読み取り専用として扱ってください。キャッシュされたエントリを解放するには [`clearClipSetCache`](docs/api.md#clearclipsetcacheurl-options) を使います。
 
 `AvatarAnimator` は、トラックが Biped のボーン名（`Bip01 Pelvis` や `Bip01_Pelvis` など）を使っていれば、ほかの `AnimationClip` も再生できます。`Timer` は `Clock` の代わりです。`Clock` は three.js r183 で非推奨になりました（警告が出力されます）。`Timer` は r179 から `three` に含まれています。r160 から r178 では `three/addons/misc/Timer.js` からインポートしてください。r174 より前では `timer.connect(document)` も省きます（そのバージョンでは自動的に行われます）。
 

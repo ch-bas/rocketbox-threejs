@@ -17,6 +17,7 @@
 
 /* global document, window, requestAnimationFrame */
 
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { browserArgs, canvasVerdict, serveFixtureSite, upperRows } from './test-site.mjs';
 
@@ -83,7 +84,61 @@ function readCanvas(page) {
 }
 
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // The unenhanced document also has to work when script loading is blocked
+  // while the browser's JavaScript setting is still on.
+  for (const mode of ['JavaScript disabled', 'scripts blocked by CSP', 'external scripts blocked']) {
+    const fallback = await browser.newContext({ javaScriptEnabled: mode !== 'JavaScript disabled' });
+    try {
+      await fallback.route('**/*', async (route) => {
+        if (mode === 'scripts blocked by CSP' && route.request().isNavigationRequest()) {
+          const response = await route.fetch();
+          return route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': "script-src 'none'" } });
+        }
+        return route.request().resourceType() === 'script' ? route.abort() : route.continue();
+      });
+      const page = await fallback.newPage();
+      await page.goto(base, { waitUntil: 'load' });
+      const notice = page.locator('#gallery-fallback');
+      check(`${mode}: gallery explains that it needs JavaScript`, await notice.isVisible() && /need JavaScript/i.test(await notice.innerText()));
+      check(`${mode}: filters are hidden`, !(await page.locator('#filters').isVisible()));
+      const destinations = await notice.getByRole('link').evaluateAll((links) => links.map((link) => link.href));
+      check(`${mode}: links lead to the repository, avatar list and release downloads`,
+        ['https://github.com/ch-bas/rocketbox-threejs', 'https://github.com/ch-bas/rocketbox-threejs#the-avatars',
+          'https://github.com/ch-bas/rocketbox-threejs/releases'].every((url) => destinations.includes(url)));
+      check(`${mode}: the header links to working example source`,
+        await page.getByRole('link', { name: 'Examples', exact: true }).getAttribute('href') ===
+          'https://github.com/ch-bas/rocketbox-threejs/tree/main/examples');
+    } finally {
+      await fallback.close();
+    }
+  }
+  // Keep the report request in flight until we inspect the actual rendered page.
+  const delayed = await browser.newContext();
+  try {
+    await delayed.route((url) => url.origin !== origin, (route) => route.fulfill({ body: '' }));
+    let resumeReport;
+    const pendingReport = new Promise((resolve) => { resumeReport = resolve; });
+    await delayed.route('**/report.json', async (route) => {
+      await pendingReport;
+      await route.continue();
+    });
+    try {
+      const page = await delayed.newPage();
+      const reportStarted = page.waitForRequest('**/report.json');
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await reportStarted;
+      check('with report.json pending, only the interactive gallery chrome is visible',
+        !(await page.locator('#gallery-fallback').isVisible()) &&
+        await page.locator('#gallery-hello').isVisible() && await page.locator('#filters').isVisible());
+      check('with report.json pending, Examples already points to the in-page view',
+        await page.locator('#examples-link').getAttribute('href') === './#examples');
+    } finally {
+      resumeReport();
+    }
+  } finally {
+    await delayed.close();
+  }
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   // Nothing leaves the machine: the analytics script and anything else from
   // another origin gets an empty answer.
   await context.route(
@@ -103,12 +158,40 @@ try {
   // ---------- the gallery ----------
   await page.goto(base, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.app === 'ready', null, { timeout: TIMEOUT });
+  check('the interactive gallery shows filters instead of the JavaScript notice',
+    await page.locator('#filters').isVisible() && !(await page.locator('#gallery-fallback').isVisible()));
+  check('the enhanced Examples link opens the in-page view',
+    await page.getByRole('link', { name: 'Examples', exact: true }).getAttribute('href') === './#examples');
   const cards = await page.evaluate(() => [...document.querySelectorAll('#grid a.avatar-card')].map((a) => a.dataset.id));
   const expected = site ? site.report.avatars.map((a) => a.name) : null;
   if (expected) check(`the gallery lists the fixture's avatars (${expected.join(', ')})`, expected.every((id) => cards.includes(id)) && cards.length === expected.length, `it lists ${cards.join(', ') || 'none'}`);
   else check(`the gallery lists avatars (${cards.length})`, cards.length > 0);
   if (cards.length === 0) throw new Error('no avatar card to open');
   const id = cards[0];
+  const direct = await browser.newContext();
+  try {
+    await direct.route((url) => url.origin !== origin, (route) => route.fulfill({ body: '' }));
+    let resumeModel;
+    const pendingModel = new Promise((resolve) => { resumeModel = resolve; });
+    await direct.route('**/*.glb', async (route) => {
+      await pendingModel;
+      await route.continue();
+    });
+    try {
+      const page = await direct.newPage();
+      const modelStarted = page.waitForRequest('**/*.glb');
+      await page.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'domcontentloaded' });
+      await modelStarted;
+      await page.locator('#home-link').click();
+      await page.waitForFunction(() => document.body.dataset.view === 'gallery');
+      check('returning to the gallery while a direct-linked model loads keeps the interactive chrome',
+        !(await page.locator('#gallery-fallback').isVisible()) && await page.locator('#filters').isVisible());
+    } finally {
+      resumeModel();
+    }
+  } finally {
+    await direct.close();
+  }
   const card = page.locator(`#grid a.avatar-card[data-id="${id}"]`);
   const thumb = card.locator('img');
   await thumb.evaluate((img) => (img.complete ? null : new Promise((done) => {
@@ -159,6 +242,120 @@ try {
   await card.click();
   const opened = await shown(id);
 
+  if (opened) {
+    const dimensions = () => page.locator('#scene').evaluate((canvas) => [canvas.width, canvas.height].join('x'));
+    const before = await dimensions();
+    const downloads = [];
+    const recordDownload = (file) => downloads.push(file);
+    page.on('download', recordDownload);
+    await page.locator('#picture').click();
+    check('As shown reports the drawing buffer size',
+      (await page.locator('#picture-size option').first().textContent()).includes(before.replace('x', ' × ')));
+    // Hold the first real PNG until the next dialog has finished its download.
+    await page.evaluate(() => {
+      const canvas = document.getElementById('scene');
+      const encode = canvas.toBlob.bind(canvas);
+      canvas.toBlob = (done, type) => {
+        delete canvas.toBlob;
+        const encoded = new Promise((resolve) => encode(resolve, type));
+        window.finishOldPicture = async () => done(await encoded);
+      };
+      document.getElementById('picture-size').value = '2048';
+      document.getElementById('save-png').click();
+      document.getElementById('picture-options').close();
+      document.getElementById('picture').click();
+    });
+    if (await page.locator('#save-png').isDisabled()) throw new Error('The old export blocked the reopened dialog');
+    await page.locator('#picture-size').selectOption('1024');
+    await page.locator('#transparent').check();
+    const pending = page.waitForEvent('download');
+    await page.locator('#save-png').click();
+    const download = await pending;
+    const png = await readFile(await download.path());
+    await page.evaluate(async () => {
+      await window.finishOldPicture();
+      delete window.finishOldPicture;
+    });
+    // Playwright receives download events asynchronously, after the encoder callback returns.
+    await page.waitForTimeout(500);
+    check('only the new export downloads', downloads.length === 1 && Math.max(png.readUInt32BE(16), png.readUInt32BE(20)) === 1024);
+    page.off('download', recordDownload);
+    check('PNG carries the avatar credit and software name',
+      png.includes('tEXtCopyright\0Microsoft Rocketbox, MIT License') && png.includes('tEXtSoftware\0rocketbox-threejs'));
+    const image = await page.locator('#open-png').evaluate(async (link) => {
+      const img = document.createElement('img');
+      img.src = link.href;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, 64, 64);
+      const alpha = ctx.getImageData(0, 0, 64, 64).data.filter((_, i) => i % 4 === 3);
+      return Math.max(img.width, img.height) === 1024 && alpha.includes(0) && alpha.some((a) => a > 0);
+    });
+    check('the 1024 px PNG contains an avatar and transparent pixels', image);
+    await page.keyboard.press('Escape');
+    check('Escape closes only the picture dialog', await page.locator('#picture').isVisible() && !await page.locator('#picture-options').isVisible());
+    check('saving restores the viewer size', await dimensions() === before);
+  }
+
+  // Use the actual sequential focus order, not a programmatic jump to Copy
+  // or a CSS ordering check. The fixture has both Viseme and ARKit sliders.
+  if (opened) {
+    await page.locator('#lods input:checked').focus();
+    let copyReached = false;
+    let crossedSlider = false;
+    let presses = 0;
+    while (presses < 30 && !copyReached) {
+      await page.keyboard.press('Tab');
+      presses += 1;
+      const focused = await page.evaluate(() => ({
+        copy: document.activeElement?.id === 'copy',
+        slider: document.activeElement?.matches('#morphs input[type="range"]'),
+      }));
+      copyReached = focused.copy;
+      crossedSlider ||= focused.slider;
+    }
+    check('Copy is within 30 Tabs of the level picker, before the face sliders',
+      copyReached && !crossedSlider,
+      `after ${presses} Tabs: Copy reached = ${copyReached}; passed a slider = ${crossedSlider}`);
+
+    const sliders = page.locator('#morphs input[type="range"]');
+    const total = await sliders.count();
+    if (site) check('the fixture supplies face sliders', total > 0);
+    if (total > 0) {
+      await page.locator('#face-card > summary').focus();
+      const reached = new Set();
+      const changed = new Set();
+      const groups = await page.locator('#morphs details').count();
+      for (let steps = 0; reached.size < total && steps < total + groups + 2; steps += 1) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(() => {
+          const el = document.activeElement;
+          return {
+            slider: el?.matches('#morphs input[type="range"]') ? el.id : null,
+            closed: el?.matches('#morphs details:not([open]) > summary'),
+          };
+        });
+        if (focused.closed) await page.keyboard.press('Enter');
+        if (!focused.slider) continue;
+        reached.add(focused.slider);
+        const slider = page.locator('#morphs input:focus');
+        const before = Number(await slider.inputValue());
+        await page.keyboard.press('ArrowRight');
+        const after = Number(await slider.inputValue());
+        const output = await slider.evaluate((el) => el.nextElementSibling.textContent);
+        if (after > before) {
+          await page.keyboard.press('ArrowLeft');
+          if (Number(await slider.inputValue()) === before && output === after.toFixed(2)) changed.add(focused.slider);
+        }
+      }
+      check('all face sliders remain reachable and adjustable by keyboard',
+        reached.size === total && changed.size === total,
+        `reached ${reached.size}/${total}, adjusted ${changed.size}/${total}`);
+    }
+  }
+
   // The OS palette removes author colors unless selected controls deliberately
   // use the paired system colors. Check the actual built viewer and its toggles.
   if (opened) {
@@ -203,8 +400,25 @@ try {
   if (opened && cards.length > 1) {
     // The next avatar: in the fixture, the other skeleton and its clip set.
     const next = cards[1];
+    // Pick an expression and step on while a second one is still fading in:
+    // the next avatar must show the second expression whole, nothing of the first.
+    await page.selectOption('#expression', 'happy');
+    await page.waitForTimeout(500);
+    await page.selectOption('#expression', 'surprised');
+    await page.waitForTimeout(100);
     await page.locator('#next').click();
     await shown(next);
+    const slider = (name) => page.locator(`#m-${name}`).inputValue().then(Number);
+    const face = { select: await page.inputValue('#expression'), smile: await slider('AK_44_MouthSmileLeft'), jaw: await slider('AK_25_JawOpen') };
+    check('an expression fading when the avatar changes lands whole on the next one',
+      face.select === 'surprised' && face.smile === 0 && face.jaw === 0.5, JSON.stringify(face));
+    // A slider moved off the expression: the picker says Custom, and picking the expression again re-applies it.
+    await page.locator('#m-AK_25_JawOpen').fill('0.2');
+    const custom = await page.inputValue('#expression');
+    await page.selectOption('#expression', 'surprised');
+    await page.waitForFunction(() => document.getElementById('m-AK_25_JawOpen').value === '0.5', null, { timeout: 5000 }).catch(() => {});
+    check('a slider tweak makes the picker say Custom, and the expression re-applies',
+      custom === 'custom' && (await slider('AK_25_JawOpen')) === 0.5, JSON.stringify({ custom, jaw: await slider('AK_25_JawOpen') }));
   }
 
   // ---------- back ----------

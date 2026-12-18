@@ -177,6 +177,8 @@ npm run build:lib   # src/dist/ लिखता है; नए checkout मे�
 export default { resolve: { dedupe: ['three'] } };
 ```
 
+लोडर three के `WebGPURenderer` के साथ भी काम करता है: three r187 के साथ, WebGPU पर और उसके WebGL 2 fallback पर टेस्ट किया गया है। `three/webgpu` से import करें, पहले frame से पहले `await renderer.init()` कॉल करें, और पक्का करें कि `three` और `three/webgpu` three की एक ही कॉपी हों। देखें [Renderers](docs/api.md#renderers)।
+
 `.glb` फ़ाइलें git में नहीं हैं। उन्हें [रिलीज़ zip](#डाउनलोड) से लें, या बिल्ड करें (देखें [सोर्स से बिल्ड करना](#सोर्स-से-बिल्ड-करना)), और अपने ऐप से serve करें, उदाहरण के लिए `/avatars/` से।
 
 ### अवतार लोड करना
@@ -189,6 +191,26 @@ scene.add(avatar.scene);
 ```
 
 `lod` का मान `'high'`, `'mid'` (डिफ़ॉल्ट), `'low'` या `'full'` होता है। ऐसा `id` दें जो खाली न हो। `baseUrl` में दी गई query फ़ाइल के URL के अंत में बनी रहती है। `loadAvatar` एक सादा URL (`'/avatars/Female_Adult_01.full.glb'`) भी लेता है, और वैकल्पिक रूप से आपका अपना `GLTFLoader`, जिसमें meshopt डिकोडर सेट होना चाहिए।
+
+जब कोई नया चुनाव किसी लोड से आगे निकल जाए (जैसे अवतार चुनने वाली सूची में), तो उसे `AbortSignal` से रद्द करें: लोड `AbortError` के साथ reject होता है, डाउनलोड रुक जाता है, और लाइब्रेरी वह सब free कर देती है जो वह लोड कर चुकी थी। `loadClipSet` भी `signal` लेता है।
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // पीछे छूटा लोड रुक जाता है, और उसने जो लोड किया था वह free हो जाता है
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // इसे सीन से भी हटा देता है
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
 
 ### फ़ेस शेप सेट करना
 
@@ -241,7 +263,7 @@ if (walk) {
 }
 ```
 
-`direction` ज़मीन पर एक unit `Vector3` है; अवतारों का चेहरा +Z की ओर है। `clipSkeletonFor` `'female'`, `'male'` या `null` लौटाता है। चार महिलाएँ पुरुष skeleton पर बनी हैं, और यह उनके लिए भी सही सेट ढूँढ लेता है। क्लिप फ़ाइलों को meshopt डिकोडर चाहिए: `loadClipSet` उसके साथ एक `GLTFLoader` बनाता है, या `{ loader }` के रूप में आपका अपना ले लेता है।
+`direction` ज़मीन पर एक unit `Vector3` है; अवतारों का चेहरा +Z की ओर है। `clipSkeletonFor` `'female'`, `'male'` या `null` लौटाता है। चार महिलाएँ पुरुष skeleton पर बनी हैं, और यह उनके लिए भी सही सेट ढूँढ लेता है। क्लिप फ़ाइलों को meshopt डिकोडर चाहिए: `loadClipSet` उसके साथ एक `GLTFLoader` बनाता है, या `{ loader }` के रूप में आपका अपना ले लेता है। एक ही URL और loader वाली कॉल एक ही सेट साझा करती हैं; उसके क्लिप को केवल पढ़ने के लिए मानें। कैश की गई किसी एंट्री को छोड़ने के लिए [`clearClipSetCache`](docs/api.md#clearclipsetcacheurl-options) का उपयोग करें।
 
 `AvatarAnimator` कोई भी दूसरा `AnimationClip` भी चला सकता है जिसके ट्रैक Biped bone नाम (`Bip01 Pelvis` या `Bip01_Pelvis`, …) इस्तेमाल करते हों। `Timer`, `Clock` की जगह लेता है, जिसे three.js r183 में deprecate कर दिया गया है (यह एक warning लॉग करता है)। `Timer` r179 से `three` का हिस्सा है: r160 से r178 तक इसे `three/addons/misc/Timer.js` से import करें, और r174 से पहले `timer.connect(document)` भी हटा दें, क्योंकि वह वर्ज़न यह काम खुद करता है।
 

@@ -177,6 +177,8 @@ No seu app, rode `npm install ../rocketbox-threejs/src` (ou use uma dependência
 export default { resolve: { dedupe: ['three'] } };
 ```
 
+O loader também funciona com o `WebGPURenderer` do three: testado com three r187, em WebGPU e no fallback WebGL 2 dele. Importe de `three/webgpu`, chame `await renderer.init()` antes do primeiro frame e garanta que `three` e `three/webgpu` sejam uma única cópia do three. Veja [Renderizadores](docs/api.md#renderers).
+
 Os arquivos `.glb` não estão no git. Pegue-os nos [zips da release](#download) ou gere-os você mesmo (veja [Build a partir do código-fonte](#build-a-partir-do-código-fonte)) e sirva-os a partir do seu app, por exemplo em `/avatars/`.
 
 ### Carregar um avatar
@@ -189,6 +191,26 @@ scene.add(avatar.scene);
 ```
 
 `lod` pode ser `'high'`, `'mid'` (o padrão), `'low'` ou `'full'`. Use um `id` não vazio. Uma query em `baseUrl` permanece no final da URL do arquivo. `loadAvatar` também aceita uma URL simples (`'/avatars/Female_Adult_01.full.glb'`) e, opcionalmente, um `GLTFLoader` seu, que precisa estar com o decoder meshopt configurado.
+
+Quando uma escolha mais recente ultrapassa um carregamento (num seletor de avatares, por exemplo), cancele-o com um `AbortSignal`: o carregamento é rejeitado com um `AbortError`, o download para e a biblioteca libera o que já tinha carregado. `loadClipSet` também aceita um `signal`.
+
+```ts
+let latest: AbortController | undefined;
+let shown: Avatar | undefined;
+
+async function show(id: string) {
+  latest?.abort(); // o carregamento ultrapassado para, e o que ele carregou é liberado
+  latest = new AbortController();
+  try {
+    const avatar = await loadAvatar({ id, baseUrl: '/avatars' }, { signal: latest.signal });
+    shown?.dispose(); // também o tira da cena
+    shown = avatar;
+    scene.add(avatar.scene);
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw error;
+  }
+}
+```
 
 ### Definir uma forma facial
 
@@ -241,7 +263,7 @@ if (walk) {
 }
 ```
 
-`direction` é um `Vector3` unitário no plano do chão; os avatares ficam voltados para +Z. `clipSkeletonFor` retorna `'female'`, `'male'` ou `null`. Quatro mulheres foram construídas sobre o esqueleto masculino, e a função encontra o conjunto certo para elas. Os arquivos de clipes precisam do decoder meshopt: `loadClipSet` cria um `GLTFLoader` com ele ou aceita o seu como `{ loader }`.
+`direction` é um `Vector3` unitário no plano do chão; os avatares ficam voltados para +Z. `clipSkeletonFor` retorna `'female'`, `'male'` ou `null`. Quatro mulheres foram construídas sobre o esqueleto masculino, e a função encontra o conjunto certo para elas. Os arquivos de clipes precisam do decoder meshopt: `loadClipSet` cria um `GLTFLoader` com ele ou aceita o seu como `{ loader }`. Chamadas com a mesma URL e o mesmo loader compartilham um conjunto; trate os clipes dele como somente leitura. Use [`clearClipSetCache`](docs/api.md#clearclipsetcacheurl-options) para liberar uma entrada em cache.
 
 `AvatarAnimator` também reproduz qualquer outro `AnimationClip` cujas trilhas usem os nomes de ossos do Biped (`Bip01 Pelvis` ou `Bip01_Pelvis`, …). `Timer` substitui o `Clock`, que o three.js r183 marca como obsoleto (ele emite um aviso). O `Timer` faz parte do `three` desde o r179: do r160 ao r178, importe-o de `three/addons/misc/Timer.js`, e antes do r174 remova também `timer.connect(document)`, que essa versão faz sozinha.
 

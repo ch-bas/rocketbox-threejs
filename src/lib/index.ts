@@ -1,5 +1,6 @@
+export type { AvatarTarget } from './avatar-target.js';
 export * from './clips.js';
-export { AvatarAnimator, type AvatarAnimatorOptions, type PlayOptions } from './animator.js';
+export { AvatarAnimator, type AvatarAnimatorOptions, type BindReport, type PlayOptions } from './animator.js';
 export {
   Avatar,
   avatarFromGltf,
@@ -13,5 +14,6 @@ export {
   type LoadAvatarOptions,
   type MorphBinding,
 } from './avatar.js';
+export { EXPRESSIONS, FaceExpression, type ExpressionName, type ExpressionSetOptions } from './expressions.js';
 export { avatarLod, type AvatarLodDistances } from './lod.js';
 export { boneKey } from './names.js';
