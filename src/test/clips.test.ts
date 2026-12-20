@@ -13,7 +13,7 @@ import {
   Vector3,
   VectorKeyframeTrack,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AvatarAnimator,
@@ -24,12 +24,17 @@ import {
   clipSetFromGltf,
   clipSetUrl,
   clipSkeletonFor,
+  defaultAvatarLoader,
   loadClipSet,
   restMeasures,
   scaleRootMotion,
 } from '../lib/index.js';
 import { CLIP_RIGS } from './clip-rigs.js';
 import { buildFixtureGlb } from './fixture.js';
+
+function mockLoader(loadAsync: unknown): GLTFLoader {
+  return { meshoptDecoder: {} as GLTFLoader['meshoptDecoder'], loadAsync } as unknown as GLTFLoader;
+}
 
 // The Biped pelvis rest orientation the converted rigs have (glTF, Y up).
 const PELVIS_Q = new Quaternion(0.5, 0.5, 0.5, 0.5);
@@ -95,6 +100,12 @@ describe('clip info', () => {
 
   it('uses a relative path for an explicitly empty clip base', () => {
     expect(clipSetUrl('male', '')).toBe('rocketbox-anims-male.glb');
+  });
+
+  it('accepts baseUrl options and keeps the string form compatible', () => {
+    expect(clipSetUrl('female', { baseUrl: '/clips' })).toBe('/clips/rocketbox-anims-female.glb');
+    expect(clipSetUrl('female', { baseUrl: undefined })).toBe('./animations/rocketbox-anims-female.glb');
+    expect(clipSetUrl('female', '/clips')).toBe('/clips/rocketbox-anims-female.glb');
   });
 
   it('reads the stored info and refuses clips from elsewhere', () => {
@@ -477,14 +488,38 @@ describe('clip info on three before r180 (no AnimationClip.userData)', () => {
 
 describe('loadClipSet', () => {
   const url = 'http://x.test/animations/rocketbox-anims-female.glb';
-  const failing = (cause: Error) => ({ loadAsync: vi.fn().mockRejectedValue(cause) }) as unknown as GLTFLoader;
+  const failing = (cause: Error) => mockLoader(vi.fn().mockRejectedValue(cause));
 
   const result = () => ({ scene: new Group(), animations: [new AnimationClip('walk', 1, [])] });
 
+  it('uses the shared avatar loader by default', async () => {
+    const loader = defaultAvatarLoader();
+    const urlWithDefaultLoader = url + '?default-loader';
+    const loadAsync = vi.spyOn(loader, 'loadAsync').mockResolvedValue(result() as unknown as GLTF);
+    try {
+      await loadClipSet(urlWithDefaultLoader);
+      expect(loadAsync).toHaveBeenCalledWith(urlWithDefaultLoader, undefined);
+    } finally {
+      clearClipSetCache(urlWithDefaultLoader);
+      loadAsync.mockRestore();
+    }
+  });
+
+  it('adds a decoder to a custom loader and forwards progress', async () => {
+    const loader = new GLTFLoader();
+    const onProgress = vi.fn();
+    const loadAsync = vi.spyOn(loader, 'loadAsync').mockResolvedValue(result() as unknown as GLTF);
+
+    await loadClipSet(url, { loader, onProgress });
+
+    expect(loader.meshoptDecoder).not.toBeNull();
+    expect(loadAsync).toHaveBeenCalledWith(url, onProgress);
+  });
+
   it('reuses a concurrent and completed load, but not across loaders or URLs', async () => {
     const loadAsync = vi.fn().mockImplementation(async () => result());
-    const loader = { loadAsync } as unknown as GLTFLoader;
-    const another = { loadAsync: vi.fn().mockImplementation(async () => result()) } as unknown as GLTFLoader;
+    const loader = mockLoader(loadAsync);
+    const another = mockLoader(vi.fn().mockImplementation(async () => result()));
     const [first, second] = await Promise.all([loadClipSet(url, { loader }), loadClipSet(url, { loader })]);
     expect(second).toBe(first);
     expect(await loadClipSet(url, { loader })).toBe(first);
@@ -498,7 +533,7 @@ describe('loadClipSet', () => {
       .fn()
       .mockImplementation(async () => result())
       .mockRejectedValueOnce(new Error('offline'));
-    const loader = { loadAsync } as unknown as GLTFLoader;
+    const loader = mockLoader(loadAsync);
     await expect(loadClipSet(url, { loader })).rejects.toThrow();
     const first = await loadClipSet(url, { loader });
     clearClipSetCache(url, { loader });
@@ -515,7 +550,7 @@ describe('loadClipSet', () => {
       .fn()
       .mockImplementation(async () => result())
       .mockReturnValueOnce(pending);
-    const loader = { loadAsync } as unknown as GLTFLoader;
+    const loader = mockLoader(loadAsync);
     const old = loadClipSet(url, { loader });
     const cause = new Error('offline');
     const oldCheck = expect(old).rejects.toMatchObject({ cause });
@@ -545,7 +580,7 @@ describe('loadClipSet', () => {
     });
   });
 
-  it('blames the loader, not the path, when it has no meshopt decoder', async () => {
+  it('keeps loader decoder failures separate from path failures', async () => {
     const cause = new Error('THREE.GLTFLoader: setMeshoptDecoder must be called before loading compressed files');
     const error = await loadClipSet(url, { loader: failing(cause) }).catch((e: unknown) => e);
     expect(error).toMatchObject({ cause });
@@ -556,7 +591,7 @@ describe('loadClipSet', () => {
 
   it('refuses an empty URL and a file with no clips', async () => {
     const loadAsync = vi.fn().mockResolvedValue({ scene: new Group(), animations: [] });
-    const loader = { loadAsync } as unknown as GLTFLoader;
+    const loader = mockLoader(loadAsync);
     await expect(loadClipSet('', { loader })).rejects.toThrow(/URL must not be empty/);
     expect(loadAsync).not.toHaveBeenCalled();
     await expect(loadClipSet('/avatars/Female_Adult_01.mid.glb', { loader })).rejects.toThrow(

@@ -55,7 +55,8 @@ const HAIR_DEFAULTS: Required<HairOptions> = { alphaTest: 0.02, renderOrder: 1 }
 
 /** Applies the hair settings to every mesh whose material is alpha-blended. */
 function applyHair(scene: Object3D, hair: HairOptions): void {
-  const { alphaTest, renderOrder } = { ...HAIR_DEFAULTS, ...hair };
+  const alphaTest = hair.alphaTest ?? HAIR_DEFAULTS.alphaTest;
+  const renderOrder = hair.renderOrder ?? HAIR_DEFAULTS.renderOrder;
   scene.traverse((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
@@ -106,8 +107,14 @@ let sharedLoader: GLTFLoader | undefined;
 
 /** The loader `loadAvatar` uses when none is given: GLTFLoader with the meshopt decoder. */
 export function defaultAvatarLoader(): GLTFLoader {
-  sharedLoader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  sharedLoader ??= withMeshoptDecoder(new GLTFLoader());
   return sharedLoader;
+}
+
+/** Adds the package decoder to a caller's loader only when it has none. */
+export function withMeshoptDecoder(loader: GLTFLoader): GLTFLoader {
+  if (!loader.meshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
+  return loader;
 }
 
 /**
@@ -135,7 +142,7 @@ export function loadFailure(url: string, cause: unknown): Error {
 export async function loadAvatar(source: string | AvatarRef, options: LoadAvatarOptions = {}): Promise<Avatar> {
   const url = typeof source === 'string' ? source : avatarUrl(source);
   if (!url) throw new Error('rocketbox-threejs: avatar URL must not be empty');
-  const loader = options.loader ?? defaultAvatarLoader();
+  const loader = options.loader ? withMeshoptDecoder(options.loader) : defaultAvatarLoader();
   let gltf: GLTF;
   try {
     gltf = await loader.loadAsync(url, options.onProgress);

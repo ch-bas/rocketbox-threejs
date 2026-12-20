@@ -1,7 +1,6 @@
 import { AnimationClip, Matrix4, type Object3D, PropertyBinding, Quaternion, type SkinnedMesh, Vector3 } from 'three';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadFailure } from './avatar.js';
+import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { defaultAvatarLoader, loadFailure, withMeshoptDecoder } from './avatar.js';
 import { avatarScene, type AvatarTarget } from './avatar-target.js';
 import { boneKey } from './names.js';
 import { joinAssetUrl } from './asset-url.js';
@@ -30,8 +29,15 @@ export interface ClipInfo {
 }
 
 export interface LoadClipSetOptions {
-  /** Your own GLTFLoader; it needs the meshopt decoder. One with it is made when left out. */
+  /** Your own GLTFLoader; the package decoder is added when it has none. */
   loader?: GLTFLoader;
+  /** Passed to `GLTFLoader.loadAsync`. */
+  onProgress?: (event: ProgressEvent) => void;
+}
+
+export interface ClipSetUrlOptions {
+  /** Folder or URL the files are served from; `./animations/` when left out. */
+  baseUrl?: string | undefined;
 }
 
 const PELVIS = boneKey('Bip01 Pelvis');
@@ -39,7 +45,8 @@ const FOOT = boneKey('Bip01 L Foot');
 const TOE = boneKey('Bip01 L Toe0');
 
 /** The clip set URL, with the file name before any query string or fragment. */
-export function clipSetUrl(skeleton: ClipSkeleton, baseUrl = './animations/'): string {
+export function clipSetUrl(skeleton: ClipSkeleton, options: string | ClipSetUrlOptions = {}): string {
+  const baseUrl = typeof options === 'string' ? options : (options.baseUrl ?? './animations/');
   return joinAssetUrl(baseUrl, `rocketbox-anims-${skeleton}.glb`);
 }
 
@@ -289,7 +296,6 @@ export function clipSetFromGltf(gltf: ClipSetSource | GLTF): ClipSet {
   return new ClipSet(gltf.animations, height, nodeMeasures(gltf.scene), skeleton);
 }
 
-let sharedLoader: GLTFLoader | undefined;
 const clipSets = new WeakMap<GLTFLoader, Map<string, Promise<ClipSet>>>();
 
 /**
@@ -297,20 +303,20 @@ const clipSets = new WeakMap<GLTFLoader, Map<string, Promise<ClipSet>>>();
  * keep their set, and a pending load is not cancelled.
  */
 export function clearClipSetCache(url: string, options: LoadClipSetOptions = {}): void {
-  const loader = options.loader ?? sharedLoader;
-  if (loader) clipSets.get(loader)?.delete(url);
+  const loader = options.loader ? withMeshoptDecoder(options.loader) : defaultAvatarLoader();
+  clipSets.get(loader)?.delete(url);
 }
 
 /** Loads and shares a clip set per loader and URL. Treat shared clips as read-only. */
 export async function loadClipSet(url: string, options: LoadClipSetOptions = {}): Promise<ClipSet> {
   if (!url) throw new Error('rocketbox-threejs: clip set URL must not be empty');
-  const loader = options.loader ?? (sharedLoader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
+  const loader = options.loader ? withMeshoptDecoder(options.loader) : defaultAvatarLoader();
   let cache = clipSets.get(loader);
   if (!cache) clipSets.set(loader, (cache = new Map()));
   const existing = cache.get(url);
   if (existing) return existing;
 
-  const pending = parseClipSet(url, loader);
+  const pending = parseClipSet(url, loader, options.onProgress);
   cache.set(url, pending);
   try {
     return await pending;
@@ -320,10 +326,14 @@ export async function loadClipSet(url: string, options: LoadClipSetOptions = {})
   }
 }
 
-async function parseClipSet(url: string, loader: GLTFLoader): Promise<ClipSet> {
+async function parseClipSet(
+  url: string,
+  loader: GLTFLoader,
+  onProgress?: (event: ProgressEvent) => void,
+): Promise<ClipSet> {
   let gltf: GLTF;
   try {
-    gltf = await loader.loadAsync(url);
+    gltf = await loader.loadAsync(url, onProgress);
   } catch (cause) {
     throw loadFailure(url, cause);
   }

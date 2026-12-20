@@ -332,7 +332,7 @@ new AvatarAnimator(avatar).play(clips.clipFor('idle', avatar)!);
 function loadClipSet(url: string, options?: LoadClipSetOptions): Promise<ClipSet>;
 ```
 
-Loads a clip file and returns a [`ClipSet`](#clipset). `options.loader` is your own `GLTFLoader`; it must have the meshopt decoder set, because the clip files use `EXT_meshopt_compression`. When left out, one shared loader with the decoder is made on first use. See [`LoadClipSetOptions`](#loadclipsetoptions). A failed load throws as `loadAvatar` does: the error names the URL, keeps the loader's error as `cause`, and hints at the path or at the missing decoder, as the cause says. An empty URL is refused before loading, and a file with no clips (an avatar, say) is refused instead of giving an empty set.
+Loads a clip file and returns a [`ClipSet`](#clipset). When `options.loader` is left out, it uses the same shared loader as `loadAvatar`. A custom `GLTFLoader` keeps its settings; the package's meshopt decoder is added only when it has none. `options.onProgress` is passed to `GLTFLoader.loadAsync`. See [`LoadClipSetOptions`](#loadclipsetoptions). A failed load throws as `loadAvatar` does: the error names the URL, keeps the loader's error as `cause`, and hints at the path or at the missing decoder, as the cause says. An empty URL is refused before loading, and a file with no clips (an avatar, say) is refused instead of giving an empty set.
 
 Calls with the same URL string and loader share one set, including concurrent calls. Different loaders do not share sets. Treat the shared set and its clips as read-only; clone a clip before editing it. Failed loads are not cached. The cache key is the exact URL string passed in: `'./x.glb'` and `'x.glb'` are separate entries, and a cached relative URL is not resolved again if the page address changes. Sets loaded by the default loader stay cached for the life of the page unless cleared with [`clearClipSetCache`](#clearclipsetcacheurl-options); a load that never settles also stays cached until cleared.
 
@@ -354,17 +354,30 @@ The same for a file you loaded yourself: pass the whole object `GLTFLoader` retu
 
 The build stores the set's skeleton and rest pelvis height in the scene's extras. Without them (a file from elsewhere, or one whose extras were stripped), `skeleton` is `null`, `restPelvisHeight` falls back to the `Bip01 Pelvis` node's own `position.y` (`0` when the scene has no such node), and `rest` is still measured from the scene's rig (or `null` when it lacks the bones [`restMeasures`](#restmeasuresavatar) needs). The clips' info is unaffected: it comes from each animation's own extras, not the scene's (see [`clipInfo`](#clipinfoclip)).
 
-### `clipSetUrl(skeleton, baseUrl?)`
+### `clipSetUrl(skeleton, options?)`
 
 ```ts
-function clipSetUrl(skeleton: ClipSkeleton, baseUrl?: string): string;
+interface ClipSetUrlOptions {
+  baseUrl?: string | undefined;
+}
+
+function clipSetUrl(skeleton: ClipSkeleton, options?: ClipSetUrlOptions | string): string;
 ```
 
-Joins the base path and `rocketbox-anims-<skeleton>.glb`, keeping any query string or fragment after the file name. `baseUrl` defaults to `./animations/`; an empty base gives a relative file name.
+Joins the base path and `rocketbox-anims-<skeleton>.glb`, keeping any query string or fragment after the file name. `options.baseUrl` defaults to `./animations/`; an empty base gives a relative file name. The previous string argument remains supported.
 
 ```ts
 clipSetUrl('female'); // './animations/rocketbox-anims-female.glb'
-clipSetUrl('male', '/animations/?v=2'); // '/animations/rocketbox-anims-male.glb?v=2'
+clipSetUrl('male', { baseUrl: '/animations/?v=2' }); // '/animations/rocketbox-anims-male.glb?v=2'
+clipSetUrl('male', '/animations/?v=2'); // same result; string form is kept for compatibility
+```
+
+### `ClipSetUrlOptions`
+
+```ts
+interface ClipSetUrlOptions {
+  baseUrl?: string | undefined;
+}
 ```
 
 ### `clipSkeletonFor(avatar)`
@@ -511,7 +524,8 @@ Body measures of a rig in its bind (rest) pose. `legLength` tells the two clip s
 
 ```ts
 interface LoadClipSetOptions {
-  loader?: GLTFLoader; // your own; it needs the meshopt decoder
+  loader?: GLTFLoader; // your own; receives the package decoder if none is set
+  onProgress?: (event: ProgressEvent) => void;
 }
 ```
 
@@ -579,13 +593,17 @@ interface HairOptions {
 }
 ```
 
+### `HairOptions`
+
+`alphaTest` and `renderOrder` default independently when omitted or `undefined`.
+
 `hair` sets up the alpha-blended materials (hair cards, eyelashes, glasses) when the avatar is wrapped: each gets `material.alphaTest` (the clear texels are cut, so they no longer hide what is behind), and each mesh that uses one gets `renderOrder` (drawn after the opaque body). It is on by default; pass `hair: false` to keep the files' own settings, or other values. Clones share the materials, so changing `alphaTest` on one copy later changes it on all.
 
 ### `LoadAvatarOptions`
 
 ```ts
 interface LoadAvatarOptions extends AvatarOptions {
-  loader?: GLTFLoader;
+  loader?: GLTFLoader; // your own; receives the package decoder if none is set
   onProgress?: (event: ProgressEvent) => void;
 }
 ```
