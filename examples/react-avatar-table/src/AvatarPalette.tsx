@@ -14,7 +14,7 @@
 // frontfamily-shared is gone.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { type AvatarRow, EVERYDAY, cap } from './avatars';
+import { type AvatarRow, EVERYDAY, cap, matchesAvatarQuery } from './avatars';
 
 const MAX_RESULTS = 40;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -66,10 +66,7 @@ export default function AvatarPalette({ data, recent, onPick }: AvatarPalettePro
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return recent.map((id) => byId.get(id)).filter((r): r is AvatarRow => !!r);
     return data
-      .filter((r) => {
-        const hay = [r.name, r.gender, r.age, r.profession].filter(Boolean).join(' ').toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
+      .filter((r) => matchesAvatarQuery(r, words))
       .slice(0, MAX_RESULTS);
   }, [data, query, recent, byId]);
 

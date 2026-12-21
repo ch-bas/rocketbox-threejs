@@ -72,6 +72,13 @@ export const EVERYDAY = 'Everyday';
 /** "female" → "Female": the demo gallery's Age · Gender · Profession labels. */
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Matches each query word against the start of any word in the avatar's searchable fields. */
+export function matchesAvatarQuery(row: AvatarRow, words: readonly string[]): boolean {
+  const hay = [row.name, row.gender, row.age, row.profession].filter(Boolean).join(' ').toLowerCase();
+  const tokens = hay.split(/\s+/);
+  return words.every((w) => tokens.some((token) => token.startsWith(w)));
+}
+
 const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
 
 /**

@@ -12,7 +12,7 @@
 // was selected from outside (previous / next, the avatar palette).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AVATAR_BASE, type AvatarRow, cap, EVERYDAY, formatBytes } from './avatars';
+import { AVATAR_BASE, type AvatarRow, cap, EVERYDAY, formatBytes, matchesAvatarQuery } from './avatars';
 
 // True when the list comes from this project's dev server, which serves the
 // repository's out/ folder as ./avatars/ (vite.config.js).
@@ -51,10 +51,7 @@ export default function DataGridPattern({ data, uiState, unreadable, selectedId,
   const rows = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return data;
-    return data.filter((r) => {
-      const hay = [r.name, r.gender, r.age, r.profession].filter(Boolean).join(' ').toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    return data.filter((r) => matchesAvatarQuery(r, words));
   }, [data, query]);
 
   useEffect(() => {
