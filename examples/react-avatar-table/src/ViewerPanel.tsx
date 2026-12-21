@@ -191,7 +191,7 @@ export function ViewerPanel(p: PanelProps) {
               type="button"
               role="tab"
               id={`${id}-tab-${t.id}`}
-              aria-controls={`${id}-panel-${t.id}`}
+              aria-controls={p.tab === t.id ? `${id}-panel-${t.id}` : undefined}
               aria-selected={p.tab === t.id}
               tabIndex={p.tab === t.id ? 0 : -1}
               onClick={() => p.onTab(t.id)}

@@ -256,3 +256,9 @@ test('the plain examples join ?base= URLs like joinAssetUrl: query wins over the
     assert.equal(call('https://example.org/avatars/#frag', 'a.glb'), 'https://example.org/avatars/a.glb#frag');
   }
 });
+
+test('react-avatar-table: only the selected tab names a panel, the one that is rendered', () => {
+  // Regression for #297: the three other tabs pointed aria-controls at ids that are not in the page.
+  const source = read('react-avatar-table', 'src', 'ViewerPanel.tsx');
+  assert.match(source, /aria-controls=\{p\.tab === t\.id \? `\$\{id\}-panel-\$\{t\.id\}` : undefined\}/);
+});
