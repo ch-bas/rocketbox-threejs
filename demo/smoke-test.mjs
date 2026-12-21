@@ -467,6 +467,51 @@ try {
     await page.waitForFunction(() => document.getElementById('m-AK_25_JawOpen').value === '0.5', null, { timeout: 5000 }).catch(() => {});
     check('a slider tweak makes the picker say Custom, and the expression re-applies',
       custom === 'custom' && (await slider('AK_25_JawOpen')) === 0.5, JSON.stringify({ custom, jaw: await slider('AK_25_JawOpen') }));
+
+    const canvasChanged = async (targetPage) => {
+      const first = await readCanvas(targetPage);
+      await targetPage.waitForTimeout(1000);
+      const second = await readCanvas(targetPage);
+      if (first.error || second.error) return false;
+      return first.rgba.some((value, i) => value !== second.rgba[i]);
+    };
+
+    // Without reduced motion, an active Auto-rotate carries on to the next avatar.
+    await page.locator('#anim-pause').click();
+    await page.locator('#rotate').click();
+    await page.locator('#prev').click();
+    await page.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+    check('without reduced motion, Auto-rotate stays pressed and keeps turning after Previous',
+      (await page.locator('#rotate').getAttribute('aria-pressed')) === 'true' && await canvasChanged(page));
+    await page.locator('#rotate').click();
+    await page.locator('#anim-pause').click();
+
+    // Under reduced motion, stepping to another avatar stops Auto-rotate and clears its button state.
+    const reduced = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      await reduced.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      const reducedPage = await reduced.newPage();
+      const waitReady = (name) => reducedPage.waitForFunction((n) => document.body.dataset.ready === n, name, { timeout: TIMEOUT });
+      await reducedPage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'load' });
+      await waitReady(id);
+      const rotate = reducedPage.locator('#rotate');
+      await rotate.click();
+      check('reduced motion: clicking Auto-rotate presses the button and turns the view',
+        (await rotate.getAttribute('aria-pressed')) === 'true' && await canvasChanged(reducedPage));
+      await reducedPage.locator('#next').click();
+      await waitReady(next);
+      check('reduced motion: after Next, Auto-rotate is not pressed and the view stops turning',
+        (await rotate.getAttribute('aria-pressed')) === 'false' && !(await canvasChanged(reducedPage)));
+      await rotate.click();
+      check('reduced motion: one click on Auto-rotate starts turning again',
+        (await rotate.getAttribute('aria-pressed')) === 'true' && await canvasChanged(reducedPage));
+      await reducedPage.locator('#prev').click();
+      await waitReady(id);
+      check('reduced motion: after Previous, Auto-rotate is not pressed and the view stops turning',
+        (await rotate.getAttribute('aria-pressed')) === 'false' && !(await canvasChanged(reducedPage)));
+    } finally {
+      await reduced.close();
+    }
   }
 
   // ---------- back ----------
