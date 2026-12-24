@@ -66,7 +66,7 @@ async function open(size, failures) {
   });
   await page.goto(process.env.DEMO_URL ?? server.resolvedUrls.local[0]);
   await page.waitForFunction(() => document.body.dataset.app === 'ready');
-  const ids = await page.evaluate(() => [...document.querySelectorAll('#grid a.avatar-card')].slice(0, 2).map((a) => a.dataset.id));
+  const ids = await page.evaluate(() => [...document.querySelectorAll('#grid a.avatar-card')].slice(0, 3).map((a) => a.dataset.id));
   const click = (id) => page.locator(`#grid a.avatar-card[data-id="${id}"]`).click();
   // The error once it shows with `button` (or without one, for null).
   const error = async (button) => {
@@ -220,6 +220,63 @@ async function cannotStart(size) {
   await context.close();
 }
 
+
+async function animationStatusAfterBack(size, animationsFail) {
+  const { context, page, ids, click } = await open(size, 0);
+  if (animationsFail) {
+    await page.route(/\/animations\/.*\.glb/, (route) => route.abort());
+  }
+  await click(ids[1]);
+  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[1], { timeout: 30_000 });
+  await page.waitForFunction(
+    (failed) => document.getElementById('anim-error').hidden === !failed,
+    animationsFail,
+    { timeout: 15_000 },
+  );
+
+  let releaseNext;
+  const nextRequestStarted = new Promise((resolve) => (releaseNext = resolve));
+  await page.route(/\.glb(?:\?.*)?$/, async (route) => {
+    if (route.request().url().includes('/animations/')) return route.continue();
+    releaseNext();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      await route.continue();
+    } catch {
+      // Going back aborts this deliberately stalled avatar request.
+    }
+  });
+
+  await page.locator('#next').click();
+  await Promise.race([
+    nextRequestStarted,
+    page.waitForTimeout(10_000).then(() => {
+      throw new Error('The next avatar did not start loading');
+    }),
+  ]);
+  await page.locator('#prev').click();
+  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[1], { timeout: 15_000 });
+  await page.waitForFunction(
+    (failed) => document.getElementById('anim-error').hidden === !failed,
+    animationsFail,
+    { timeout: 5_000 },
+  );
+  const state = await page.evaluate(() => ({
+    messageVisible: !document.getElementById('anim-error').hidden,
+    cardVisible: !document.getElementById('anim-card').hidden,
+    avatar: document.body.dataset.ready,
+  }));
+  check(
+    size,
+    animationsFail
+      ? 'animation-load error returns after Next and Back'
+      : 'successful animations stay free of an error after Next and Back',
+    state.messageVisible === animationsFail && state.cardVisible === !animationsFail && state.avatar === ids[1],
+    state,
+  );
+  await context.close();
+}
+
 try {
   if (!process.env.DEMO_URL) {
     const { createServer } = await import('vite');
@@ -238,6 +295,7 @@ try {
   for (const size of SIZES) {
     for (const scenario of [failsOnceThenNextAvatar, failsOnceThenTryAgain, failsTwice, offline, cannotStart]) await scenario(size);
   }
+  for (const failed of [true, false]) await animationStatusAfterBack(SIZES[0], failed);
 } catch (err) {
   console.error(err);
   failed = true;

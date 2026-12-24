@@ -1035,6 +1035,8 @@ export function createViewer({ avatars, navigate, viewerHref }) {
         loadAbort?.abort();
         setLoading(null);
         $('error').hidden = true;
+        $('anim-error').hidden = !!current.animator;
+        $('anim-card').hidden = !current.animator;
         $('picture').disabled = interrupted;
         $('copy-link').disabled = false;
         document.body.dataset.ready = record.id;
