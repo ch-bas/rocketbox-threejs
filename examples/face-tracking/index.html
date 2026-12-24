@@ -74,9 +74,9 @@
       <h1>Rocketbox avatar: face tracking</h1>
       <div id="status" role="status" aria-live="polite" aria-atomic="true">Loading the avatar…</div>
       <p id="privacy">
-        The camera starts only when you press the button. The video stays on this device: MediaPipe runs in this
-        page, and no frame is uploaded or stored. The first start downloads MediaPipe's code (jsDelivr) and its face
-        model (Google's storage).
+        The camera starts only when you press the button. The video stays on this device: no frame is uploaded or
+        stored. The first start downloads MediaPipe (jsDelivr) and its face model (Google's storage). MediaPipe
+        also sends a usage log (version, task, OS, timings, frame counts) to odml.pa.googleapis.com.
       </p>
       <button id="camera" type="button" disabled>Start camera</button>
       <button id="fake" type="button" disabled>Try without a camera</button>
@@ -85,6 +85,19 @@
       <div id="shapes"></div>
     </main>
     <video id="video" playsinline muted hidden></video>
+    <!-- A module script that cannot fetch three.js never runs, so say so from outside it. -->
+    <script>
+      addEventListener(
+        'error',
+        (event) => {
+          // Only the page's module script: a classic script added later (MediaPipe's loader) has its own message.
+          if (event.target?.tagName !== 'SCRIPT' || event.target.type !== 'module') return;
+          document.getElementById('status').textContent =
+            'Could not load three.js from the CDN (or one of this page\'s own scripts). Check your connection or blocker, then reload.';
+        },
+        true,
+      );
+    </script>
     <script type="module" src="./main.js"></script>
   </body>
 </html>

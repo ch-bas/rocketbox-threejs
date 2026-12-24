@@ -75,6 +75,9 @@ code { font-family: var(--mono); font-size: 0.92em; }
   color: var(--muted); font-size: 13px;
 }
 .site-footer p { margin: 0; }
+.site-footer p + p { margin-top: 8px; }
+.count-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.count-toggle input { margin: 0; accent-color: var(--accent); }
 
 main { flex: 1; outline: none; }
 
@@ -282,6 +285,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 
 .row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row-controls .btn { flex: 1 1 auto; }
+#share-url { width: 100%; min-width: 0; font: inherit; padding: 8px; }
 .inline-select { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; font-size: 13px; font-weight: 600; color: var(--muted); }
 .inline-select select { flex: 1; color: var(--text); font-weight: 400; }
 
@@ -305,6 +309,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 .chips input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 @media (forced-colors: active) {
+  select {
+    appearance: auto;
+    padding-right: 12px;
+  }
   .seg input:checked + label,
   .chips input:checked + label,
   .btn-toggle[aria-pressed="true"] {
@@ -358,8 +366,13 @@ body[data-ready=""] .stats { visibility: hidden; }
 
 @media (max-width: 860px) {
   #viewer { display: block; height: auto; }
-  .stage { height: 62vh; height: 62svh; min-height: 340px; }
+  /* Leave a strip of the panel for scrolling: the canvas captures touch and wheel input. */
+  .stage { height: 62vh; height: 62svh; min-height: min(340px, 65vh); min-height: min(340px, 65svh); }
   .panel { border-left: 0; border-top: 1px solid var(--border); overflow: visible; padding: 16px; }
+}
+@media (max-width: 860px) and (max-height: 340px) {
+  /* A stage this short has no room between the name's tags and the error: the name moves up to the bar. */
+  .stage .panel-head { top: 60px; }
 }
 
 @media (max-width: 560px) {

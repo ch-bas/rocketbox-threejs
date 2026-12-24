@@ -14,12 +14,14 @@ plain-html/
   avatars/Female_Adult_01.mid.glb
 ```
 
+From this folder, fetch the avatar from the project site and serve the page:
+
 ```bash
-cp ../../out/Female_Adult_01.mid.glb avatars/   # or a downloaded file
+node ../fetch-avatars.mjs plain-html
 npx serve .                                      # any static server works
 ```
 
-Then open the URL it prints.
+Then open the URL it prints. Or skip the download and add `?base=https://ch-bas.github.io/rocketbox-threejs/` to that URL.
 
 ## Where the files come from
 

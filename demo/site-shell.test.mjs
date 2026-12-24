@@ -4,7 +4,8 @@
 // example's way back to the demo and its source. Reads files only.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -61,4 +62,54 @@ test('react-avatar-table: small screens hide only the FrontFamily note, not the 
 test('face-tracking: the way back sits above the live shape list, so it stays still', () => {
   const index = read('..', 'examples', 'face-tracking', 'index.html');
   assert.ok(index.indexOf('class="back"') < index.indexOf('id="shapes"'));
+});
+
+test('the demo pins GoatCounter with SRI and a CSP that allows only what it needs', () => {
+  const html = read('index.html');
+  const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)" \/>/);
+  assert.ok(csp, 'no Content-Security-Policy meta tag');
+  const directives = Object.fromEntries(
+    csp[1].split('; ').map((part) => {
+      const [name, ...values] = part.split(' ');
+      // A set of whole source expressions: each is matched exactly, never as part of a longer one.
+      return [name, new Set(values)];
+    }),
+  );
+  assert.deepEqual([...directives['default-src']], ["'self'"]);
+  assert.ok(directives['script-src'].has("'self'"));
+  assert.ok(directives['script-src'].has('https://gc.zgo.at'));
+  assert.ok(directives['script-src'].has("'wasm-unsafe-eval'"));
+  assert.ok(directives['connect-src'].has('https://rocketbox-three.goatcounter.com'));
+  assert.ok(directives['img-src'].has('blob:'));
+  // count.v5.js sends an image request when sendBeacon refuses.
+  assert.ok(directives['img-src'].has('https://rocketbox-three.goatcounter.com'));
+  // The inline script's hash is in script-src, so no 'unsafe-inline' is needed.
+  const inline = html.match(/<script>([\s\S]*?)<\/script\s*>/i);
+  assert.ok(inline, 'no inline script');
+  const hash = createHash('sha256').update(inline[1], 'utf8').digest('base64');
+  assert.ok(directives['script-src'].has(`'sha256-${hash}'`), 'the CSP hash does not match the inline script');
+  assert.ok(!directives['script-src'].has("'unsafe-inline'"));
+  assert.doesNotMatch(html, /count\.js/);
+  const counter = html.match(/<script data-goatcounter="https:\/\/rocketbox-three\.goatcounter\.com\/count"[^>]*><\/script>/);
+  assert.ok(counter, 'no GoatCounter script tag');
+  assert.match(counter[0], /src="https:\/\/gc\.zgo\.at\/count\.v5\.js"/);
+  assert.match(counter[0], /crossorigin="anonymous"/);
+  assert.match(counter[0], /integrity="sha384-atnOLvQb9t\+jTSipvd75X2yginT4PjVbqDdlJAmxMm\+wYElFmeR6EmLP5bYeoRVQ"/);
+});
+
+test('a script that adds a style tag to the page runs it without the CSP', () => {
+  // style-src 'self' refuses page.addStyleTag's inline sheet.
+  for (const file of readdirSync(here).filter((name) => name.endsWith('.mjs'))) {
+    const source = read(file);
+    if (/\.add(Style|Script)Tag\(/.test(source)) assert.match(source, /bypassCSP: true/, file);
+  }
+});
+
+test('the footer names the visit counting and its switch sets skipgc', () => {
+  const html = read('index.html');
+  assert.match(html, /Visits are counted without cookies/);
+  assert.match(html, /href="https:\/\/github\.com\/ch-bas\/rocketbox-threejs\/blob\/main\/README\.md#privacy"/);
+  assert.match(html, /<input type="checkbox" id="count-toggle" \/> Don't count me/);
+  assert.match(html, /localStorage\.setItem\('skipgc', 't'\)/);
+  assert.match(html, /localStorage\.removeItem\('skipgc'\)/);
 });

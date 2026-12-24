@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { picture } from './picture.js';
-import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, TALK_SEQUENCE, animParams, copyFallbackHint, faceWeights, fmtCount, groupMorphs, loadingFraction, lodNote, lodSummary, morphLabel, snippet, threeSnippet } from './avatars.js';
+import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, STEP_BURST_DELAY_MS, STEP_LOAD_DELAY_MS, TALK_SEQUENCE, createLatestScheduler, animParams, copyFallbackHint, faceWeights, fmtCount, groupMorphs, loadingFraction, lodNote, lodSummary, morphLabel, snippet, threeSnippet } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,6 +18,11 @@ const LIGHTING = {
   cool: { bg: 0x1d242d, ground: 0x2f3946, key: [0xe4efff, 2.1], rim: [0x8fc0ff, 1.8], hemi: [0xcfe0ff, 0x1f2a36, 0.45], env: 0.6 },
   dusk: { bg: 0x17151f, ground: 0x28243a, key: [0xffb08a, 1.5], rim: [0x7f8cff, 2.2], hemi: [0x8f8fd0, 0x1a1420, 0.3], env: 0.3 },
 };
+
+// The damped controls report no movement for a frame while the turn still
+// eases out, a step too small to count at a time: the loop stops only after
+// this many frames in a row with nothing to draw.
+const QUIET_FRAMES = 30;
 
 const CATEGORIES = ['idle', 'walk', 'sit', 'gesture', 'action'];
 
@@ -113,6 +118,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     hemi.groundColor.setHex(p.hemi[1]);
     hemi.intensity = p.hemi[2];
     scene.environmentIntensity = p.env;
+    requestRender();
   }
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
@@ -134,6 +140,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     showPictureSize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    requestRender();
   }
   new ResizeObserver(resize).observe(canvas);
 
@@ -141,8 +148,10 @@ export function createViewer({ avatars, navigate, viewerHref }) {
 
   let current = null; // { avatar, record, lod }
   let refreshSnippet = () => {}; // rewrites the code box for the avatar shown
-  let shown = null; // { record, lod } last asked for
   let loadToken = 0;
+  const scheduleLoad = createLatestScheduler(STEP_LOAD_DELAY_MS);
+  let loadAbort = null; // cancels the avatar download in progress
+  let lastStepAt = -Infinity; // when the last avatar was asked for
   let morphNames = [];
   const weights = faceWeights(firstParams); // face slider values, kept across avatars
   let talking = false;
@@ -151,6 +160,11 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   const expressionShapes = [...new Set(Object.values(EXPRESSIONS).flatMap(Object.keys))];
   const seconds = () => performance.now() / 1000;
   let lastTick = seconds();
+  let dirty = true;
+  let quiet = 0; // frames in a row with nothing to draw
+  let loopRunning = false;
+  let onScreen = true;
+  let active = false;
 
   // ---------- face ----------
 
@@ -158,6 +172,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (!current) return;
     current.avatar.resetMorphs();
     for (const [name, w] of weights) current.avatar.setMorph(name, w);
+    requestRender();
   }
 
   function buildSliders() {
@@ -206,6 +221,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
           else weights.set(name, w);
           out.textContent = w.toFixed(2);
           current?.avatar.setMorph(name, w);
+          requestRender();
         });
         row.append(label, input, out);
         list.append(row);
@@ -220,6 +236,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   function setExpression(name, fade = reducedMotion.matches ? 0 : 0.4) {
     face?.set(name, { fade });
     syncSliders();
+    requestRender();
   }
 
   // Ends a running fade at once, so its values are where the sliders and the next avatar pick up.
@@ -227,6 +244,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (!face?.fading) return;
     face.update(Infinity);
     syncSliders();
+    requestRender();
   }
 
   function syncSliders() {
@@ -278,6 +296,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     $('talk').setAttribute('aria-pressed', String(talking));
     talkStart = seconds();
     if (!talking) applyWeights();
+    requestRender();
   }
 
   // ---------- animation ----------
@@ -319,6 +338,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   function dropProps() {
     for (const { detach } of held) detach();
     held = [];
+    requestRender();
   }
 
   /** Puts in the avatar's hand what the playing clip mimes holding, when the Props switch is on. */
@@ -330,6 +350,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       if (!props.has(grip)) props.set(grip, makeProp(grip));
       held.push({ hand, grip, detach: attachToHand(current.avatar, props.get(grip), hand, grip) });
     }
+    requestRender();
   }
 
   function animNote(record, set, skeleton, own) {
@@ -397,6 +418,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     action.paused = anim.paused;
     holdProps(clip.name);
     animNote(current.record, set, current.skeleton, current.ownSkeleton);
+    requestRender();
   }
 
   /** Pauses or resumes the clip, with the Pause button's state; `byUrl` marks an animTime freeze. */
@@ -405,6 +427,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     anim.pausedByUrl = on && byUrl;
     $('anim-pause').setAttribute('aria-pressed', String(on));
     if (current?.animator?.current) current.animator.current.paused = on;
+    requestRender();
   }
 
   function pickClip(name) {
@@ -596,9 +619,18 @@ export function createViewer({ avatars, navigate, viewerHref }) {
 
   async function load(record, lod) {
     $('picture').disabled = true;
+    $('copy-link').disabled = true;
+    resetLink();
     $('anim-error').hidden = true;
     const token = ++loadToken;
+    const controller = new AbortController();
+    loadAbort = controller;
     loadParams = params;
+    const lighting = params.get('lighting');
+    if (Object.hasOwn(LIGHTING, lighting)) {
+      $('lighting').value = lighting;
+      setLighting(lighting);
+    }
     document.body.dataset.ready = '';
     $('error').hidden = true;
     setLoading(0);
@@ -611,14 +643,14 @@ export function createViewer({ avatars, navigate, viewerHref }) {
         {
           castShadow: true,
           receiveShadow: true,
+          signal: controller.signal,
           onProgress: (e) => {
             if (token === loadToken) setLoading(loadingFraction(e, size));
           },
         },
       );
     } catch (err) {
-      if (token !== loadToken) return;
-      shown = null; // so asking again retries
+      if (token !== loadToken || controller.signal.aborted) return;
       setLoading(null);
       clearAvatar();
       $('stats').replaceChildren();
@@ -638,7 +670,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       document.body.dataset.ready = 'error';
       throw err;
     }
-    if (token !== loadToken) {
+    if (token !== loadToken || controller.signal.aborted) {
       // A newer load started while this one ran: free it at once.
       avatar.dispose();
       return;
@@ -658,7 +690,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     } catch (err) {
       console.error('animations:', err);
     }
-    if (token !== loadToken) {
+    if (token !== loadToken || controller.signal.aborted) {
       clips?.animator.dispose();
       avatar.dispose();
       return;
@@ -696,7 +728,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (talking) setTalking(true);
     showStats(record, lod, avatar, performance.now() - t0);
     if (!interrupted) renderer.compile(scene, camera);
+    requestRender();
     $('picture').disabled = interrupted;
+    $('copy-link').disabled = false;
     setLoading(null);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -754,11 +788,42 @@ export function createViewer({ avatars, navigate, viewerHref }) {
 
   // ---------- loop ----------
 
+  function startLoop() {
+    if (loopRunning) return;
+    loopRunning = true;
+    lastTick = seconds();
+    renderer.setAnimationLoop(tick);
+  }
+
+  function stopLoop() {
+    if (!loopRunning) return;
+    loopRunning = false;
+    renderer.setAnimationLoop(null);
+  }
+
+  function requestRender() {
+    dirty = true;
+    if (active && onScreen && !interrupted) startLoop();
+  }
+
+  function animating() {
+    const action = current?.animator?.current;
+    return talking || controls.autoRotate || !!face?.fading || (!!action && (!action.paused || action.getEffectiveWeight() < 1));
+  }
+
+  new IntersectionObserver((entries) => {
+    // A batch can hold several crossings: the last is where the canvas is now.
+    onScreen = entries.at(-1).isIntersecting;
+    if (onScreen) requestRender();
+    else stopLoop();
+  }).observe(canvas);
+
   // Three.js installs its own handlers first, so the renderer is ready again on restore.
   let interrupted = false;
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     interrupted = true;
+    stopLoop();
     $('context-lost').hidden = false;
     $('picture').disabled = true;
     dialog.close();
@@ -770,28 +835,49 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     interrupted = false;
     $('context-lost').hidden = true;
     $('picture').disabled = !current || !$('loading').hidden || !$('error').hidden;
-    lastTick = seconds();
+    requestRender();
   });
 
   function tick() {
-    if (interrupted) return;
+    if (interrupted) {
+      stopLoop();
+      return;
+    }
     // The display density can change without a resize event.
     const pixelRatio = Math.min(devicePixelRatio, 2);
     if (renderer.getPixelRatio() !== pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
       showPictureSize();
+      dirty = true;
     }
     const now = seconds();
-    current?.animator?.update(Math.min(0.1, now - lastTick));
+    const delta = Math.min(0.1, now - lastTick);
+    current?.animator?.update(delta);
     if (face?.fading) {
-      face.update(Math.min(0.1, now - lastTick));
+      face.update(delta);
       syncSliders();
     }
     lastTick = now;
     if (talking) talkFrame(now);
-    controls.update();
-    renderer.render(scene, camera);
+    const moved = controls.update();
+    if (dirty || moved || animating()) {
+      renderer.render(scene, camera);
+      dirty = false;
+      quiet = 0;
+    } else if (++quiet > QUIET_FRAMES) {
+      stopLoop();
+    }
   }
+
+  // A stopped loop does not see the density change (a window moved to another
+  // screen): ask for a frame, which picks it up, and watch for the next one.
+  function watchDensity() {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+      requestRender();
+      watchDensity();
+    }, { once: true });
+  }
+  watchDensity();
 
   // ---------- wiring ----------
 
@@ -823,7 +909,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   function setAutoRotate(on) {
     controls.autoRotate = on;
     $('rotate').setAttribute('aria-pressed', String(on));
+    requestRender();
   }
+  controls.addEventListener('change', requestRender);
 
   $('talk').addEventListener('click', () => setTalking(!talking));
   $('rotate').addEventListener('click', () => setAutoRotate(!controls.autoRotate));
@@ -834,6 +922,60 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       navigate($(id).getAttribute('href'));
     });
   }
+  // Build a snapshot only on request. Never push slider changes into browser history.
+  function shareUrl() {
+    landFade(); // a fade under way: the link carries the face it ends on
+    const short = (n) => String(Number(n.toFixed(3)));
+    const url = new URL(viewerHref(current.record.id, current.lod), location.href);
+    const query = url.searchParams;
+    query.set('lod', current.lod);
+    query.set('lighting', $('lighting').value);
+    const view = loadParams.get('view');
+    if (['face', 'side', 'back'].includes(view)) query.set('view', view);
+    if (current.animator?.current) {
+      query.set('anim', anim.clip);
+      query.set('inplace', String(anim.inPlace));
+      if (anim.paused) query.set('animTime', short(current.animator.current.time));
+    }
+    for (const name of morphNames) {
+      const weight = short(weights.get(name) ?? 0);
+      if (weight !== '0') query.set(name, weight);
+    }
+    return url.href;
+  }
+
+  let linkTimer = 0;
+  function resetLink() {
+    clearTimeout(linkTimer);
+    const button = $('copy-link');
+    const field = $('share-url');
+    // only a changed label is written: the same text again can be read out again
+    if (button.textContent !== 'Copy link') button.textContent = 'Copy link';
+    if (document.activeElement === field && !button.disabled) button.focus({ preventScroll: true });
+    field.hidden = true;
+  }
+  $('copy-link').addEventListener('click', async () => {
+    const url = shareUrl();
+    const token = loadToken;
+    resetLink();
+    try {
+      await navigator.clipboard.writeText(url);
+      if (token !== loadToken) return;
+      $('copy-link').textContent = 'Copied';
+      linkTimer = setTimeout(resetLink, COPY_RESET_MS);
+    } catch {
+      if (token !== loadToken) return;
+      const field = $('share-url');
+      field.value = url;
+      field.hidden = false;
+      field.focus();
+      field.select();
+      // the other Copy button's hint, for as long: after it the link may be out of date
+      $('copy-link').textContent = copyFallbackHint(navigator);
+      linkTimer = setTimeout(resetLink, COPY_FALLBACK_RESET_MS);
+    }
+  });
+
   let copyTimer = 0;
   $('copy').addEventListener('click', async () => {
     const text = $('snippet').textContent;
@@ -859,6 +1001,8 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
+      // A held arrow steps once; the repeats would queue downloads.
+      if (e.repeat) return;
       navigate($(e.key === 'ArrowLeft' ? 'prev' : 'next').getAttribute('href'));
     }
   });
@@ -872,24 +1016,51 @@ export function createViewer({ avatars, navigate, viewerHref }) {
         ? { clip: anim.clip, skeleton: current.skeleton, time: current.animator.current.time, scale: current.set.scaleFor(current.avatar) }
         : null,
     props: () => held.map(({ hand, grip }) => ({ hand, grip })),
+    camera: () => camera.position.toArray(),
   };
 
   return {
     /** Shows an avatar; `query` is that URL's search parameters (the page's own when left out). */
     async show(record, lod, query = new URLSearchParams(location.search)) {
       params = query;
+      active = true;
       resize();
-      renderer.setAnimationLoop(tick);
+      requestRender();
       if (!params.has('shot') && reducedMotion.matches) setAutoRotate(false);
       buildHeader(record, lod);
-      if (shown && shown.record === record && shown.lod === lod && current) return;
-      shown = { record, lod };
-      await load(record, lod);
+      if (current && current.record === record && current.lod === lod) {
+        // Stepped back to the avatar already on screen: drop the pending
+        // or running load for the one stepped away from.
+        scheduleLoad.cancel();
+        loadAbort?.abort();
+        setLoading(null);
+        $('error').hidden = true;
+        $('picture').disabled = interrupted;
+        $('copy-link').disabled = false;
+        document.body.dataset.ready = record.id;
+        return;
+      }
+      // The heading, address and Previous/Next already moved; the download
+      // waits for stepping to settle, and a download already running for a
+      // superseded avatar stops now instead of running to the end.
+      loadAbort?.abort();
+      $('picture').disabled = true;
+      document.body.dataset.ready = '';
+      $('error').hidden = true;
+      setLoading(0);
+      const now = performance.now();
+      const waitMs = now - lastStepAt < 1000 ? STEP_BURST_DELAY_MS : STEP_LOAD_DELAY_MS;
+      lastStepAt = now;
+      await scheduleLoad.schedule(() => load(record, lod), waitMs);
     },
     hide() {
+      scheduleLoad.cancel();
+      loadAbort?.abort();
+      setLoading(null);
+      active = false;
       dialog.close();
-      renderer.setAnimationLoop(null);
       if (talking) setTalking(false);
+      stopLoop();
     },
   };
 }

@@ -31,6 +31,9 @@ node --test 'scripts/*.test.mjs'
 
 # any Markdown file
 node scripts/check-docs.mjs
+
+# any Markdown file, and src/lib/ (the examples in the docs are type-checked against it)
+node scripts/check-snippets.mjs
 ```
 
 The browser checks need Chromium once (`npx playwright install chromium --only-shell`) and run on the committed fixture, so they need no converted avatars. A check that takes `DEMO_URL` runs through `node demo/test-site.mjs -- <command>`; started on its own it finds no avatars and times out. More in [CONTRIBUTING.md](CONTRIBUTING.md#browser-checks-without-out).
@@ -38,7 +41,7 @@ The browser checks need Chromium once (`npx playwright install chromium --only-s
 ## Rules
 
 - **One topic.** Change what the issue asks for. No renames, refactors or tidying beside it.
-- **Do not reformat.** Prettier formats only `src/`. Keep the hand formatting of the files you touch in `demo/`, `pipeline/`, `scripts/` and `examples/`, and never reformat a whole file.
+- **Do not reformat.** Prettier formats only `src/`. Keep the hand formatting of the files you touch in `demo/`, `pipeline/`, `scripts/` and `examples/`, and never reformat a whole file. Line endings are LF, pinned by `.gitattributes`: do not convert them.
 - **A fix comes with a test that fails without it.** Run the new test on the old code and see it fail before you call it a test. A change to the loader's behaviour gets a test in `src/test/`.
 - **Say what you ran.** In the pull request, list the commands you ran and what you could not check. Do not write that a case works unless you ran it.
 - **Public API.** A new or changed export updates [docs/api.md](docs/api.md), and the README's quick start if it is affected.

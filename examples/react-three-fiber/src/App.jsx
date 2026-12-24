@@ -90,17 +90,22 @@ function Person({ template, position, smile, jawOpen, blinkOffset }) {
   return avatar ? <primitive object={avatar.scene} position={position} dispose={null} /> : null;
 }
 
-function People({ smile, jawOpen, onLoadFailures }) {
+function People({ smile, jawOpen, onLoadFailures, onLoadingChange }) {
   const { template: female, failedUrl: femaleFailedUrl } = useAvatarTemplate('Female_Adult_01');
   const { template: male, failedUrl: maleFailedUrl } = useAvatarTemplate('Male_Adult_01');
   useEffect(() => {
     if (female && male) document.body.dataset.ready = 'true';
   }, [female, male]);
-  // The panel lives outside the Canvas, so report the failures up to App.
+  // The panel lives outside the Canvas, so report failures and loading up to App.
   useEffect(() => {
     onLoadFailures([femaleFailedUrl, maleFailedUrl].filter(Boolean));
   }, [femaleFailedUrl, maleFailedUrl, onLoadFailures]);
+  const loading = !(female && male) && !femaleFailedUrl && !maleFailedUrl;
+  useEffect(() => {
+    onLoadingChange(loading);
+  }, [loading, onLoadingChange]);
   useEffect(() => () => onLoadFailures([]), [onLoadFailures]);
+  useEffect(() => () => onLoadingChange(false), [onLoadingChange]);
   return (
     <>
       {female && <Person template={female} position={[-0.85, 0, -0.3]} smile={smile} jawOpen={jawOpen} blinkOffset={0} />}
@@ -165,6 +170,7 @@ export function App() {
   const [jawOpen, setJawOpen] = useState(0.15);
   const [shown, setShown] = useState(true);
   const [loadFailures, setLoadFailures] = useState([]);
+  const [loadingAvatars, setLoadingAvatars] = useState(false);
   const failureLine = loadFailureLine(loadFailures, BASE_PARAM !== null);
   return (
     <>
@@ -180,6 +186,10 @@ export function App() {
           <input id="shown" type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show the people (unchecked:
           everything is disposed)
         </label>
+        {/* Always mounted, so a screen reader hears the text arrive; below the controls, so they do not move when it goes. */}
+        <p className="status" role="status">
+          {loadingAvatars && !failureLine ? 'Loading the avatars…' : ''}
+        </p>
         {failureLine && (
           <p className="error" role="alert">
             {failureLine.split(BASE_HINT).flatMap((part, i, parts) =>
@@ -202,7 +212,9 @@ export function App() {
         <hemisphereLight args={['#ffffff', '#40444c', 1.6]} />
         <directionalLight position={[1, 3, 2]} intensity={2.2} />
         <directionalLight position={[-2, 2, -2]} intensity={0.8} />
-        {shown && <People smile={smile} jawOpen={jawOpen} onLoadFailures={setLoadFailures} />}
+        {shown && (
+          <People smile={smile} jawOpen={jawOpen} onLoadFailures={setLoadFailures} onLoadingChange={setLoadingAvatars} />
+        )}
         <Framing />
         <Orbit />
         <Stats />

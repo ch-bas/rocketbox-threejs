@@ -15,7 +15,7 @@
 // CHROMIUM_PATH names another Chromium than Playwright's own. Exits 1 when a
 // check fails.
 
-/* global document, window, requestAnimationFrame */
+/* global document, window, requestAnimationFrame, Image */
 
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -43,6 +43,14 @@ if (!base) {
 }
 const origin = new URL(base).origin;
 
+// The test serves its own counter stub, so drop the SRI attribute from the
+// page it serves; site-shell.test.mjs checks the real tag and hash.
+async function withoutSri(route) {
+  const response = await route.fetch();
+  const body = (await response.text()).replace(/ integrity="[^"]*"/g, '');
+  await route.fulfill({ response, body });
+}
+
 const browser = await chromium.launch({
   headless: true,
   args: browserArgs(),
@@ -50,7 +58,10 @@ const browser = await chromium.launch({
 });
 
 // The canvas's own pixels, a grid of about 100 x 100 of them: read in the
-// frame the viewer drew them in, before the browser clears the buffer. The
+// frame the viewer drew them in, before the browser clears the buffer. A
+// viewer with nothing moving has stopped drawing (#91) and its buffer is
+// empty by then, so each read first asks for a frame the way a visitor can:
+// the lighting menu's change event, with the lighting it already has. The
 // best of a few frames, so one caught between two draws does not count.
 function readCanvas(page) {
   return page.evaluate(async () => {
@@ -64,6 +75,8 @@ function readCanvas(page) {
     const step = Math.max(1, Math.floor(Math.min(w, h) / 100));
     let best = null;
     for (let frame = 0; frame < 4; frame += 1) {
+      // The viewer's own frame callback is queued by this, ahead of ours.
+      document.getElementById('lighting').dispatchEvent(new Event('change'));
       await new Promise((done) => requestAnimationFrame(done));
       const all = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all);
@@ -145,12 +158,41 @@ try {
     (url) => url.origin !== origin,
     (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }),
   );
+  await context.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
   const page = await context.newPage();
+  // Count WebGL draw calls for the render-loop checks (#91), and keep the
+  // callback of the observer that watches the canvas, to hand it a batch.
+  await page.addInitScript(() => {
+    const Observer = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Observer {
+      constructor(callback, options) {
+        super(callback, options);
+        this.callback = callback;
+      }
+      observe(target) {
+        if (target.id === 'scene') window.__sceneObserved = this.callback;
+        super.observe(target);
+      }
+    };
+    window.__drawCalls = 0;
+    for (const proto of [window.WebGLRenderingContext?.prototype, window.WebGL2RenderingContext?.prototype]) {
+      if (!proto) continue;
+      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+        const original = proto[name];
+        if (!original) continue;
+        proto[name] = function (...args) {
+          window.__drawCalls += 1;
+          return original.apply(this, args);
+        };
+      }
+    }
+  });
   page.on('console', (m) => {
     if (m.type() === 'error') fail(`console error: ${m.text()}`);
   });
   page.on('pageerror', (e) => fail(`page error: ${e.message}`));
-  page.on('requestfailed', (r) => fail(`request failed: ${r.url()} (${r.failure()?.errorText ?? 'no reason given'})`));
+  let cancelling = false; // a download the test has the viewer give up
+  page.on('requestfailed', (r) => (cancelling && r.failure()?.errorText === 'net::ERR_ABORTED') || fail(`request failed: ${r.url()} (${r.failure()?.errorText ?? 'no reason given'})`));
   page.on('response', (r) => {
     if (r.status() >= 400) fail(`request refused: ${r.url()} (HTTP ${r.status()})`);
   });
@@ -171,13 +213,17 @@ try {
   const direct = await browser.newContext();
   try {
     await direct.route((url) => url.origin !== origin, (route) => route.fulfill({ body: '' }));
+    await direct.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
     // Capture visits locally. Simulate the automatic page view unless the
     // app defers it until the avatar and its level have been resolved.
-    await direct.route('https://gc.zgo.at/count.js', (route) => route.fulfill({
+    await direct.route('https://gc.zgo.at/count.v5.js', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
         window.visits = [];
-        window.goatcounter.count = (visit) => window.visits.push(visit);
+        window.goatcounter.count = (visit) => {
+          if (localStorage.getItem('skipgc') === 't') return;
+          window.visits.push(visit);
+        };
         if (!window.goatcounter.no_onload) window.goatcounter.count({});
       `,
     }));
@@ -198,11 +244,38 @@ try {
       const title = `${id.replace(/_/g, ' ')} (mid) · rocketbox-threejs`;
       check('a direct link counts the resolved avatar once', visits.length === 1 &&
         visits[0].path === path && visits[0].title === title, JSON.stringify(visits));
+      const toggle = page.locator('#count-toggle');
+      check('the footer names the counting and offers the switch',
+        /Visits are counted without cookies/.test(await page.locator('.site-footer').innerText()) &&
+        await toggle.isVisible() && !(await toggle.isChecked()));
+      await toggle.check();
+      check('the switch sets skipgc', await page.evaluate(() => localStorage.getItem('skipgc')) === 't');
+      const counted = await page.evaluate(() => window.visits.length);
+      // The stub above honours skipgc as the real script does; this shows only
+      // that the page itself adds no way of counting around the switch.
+      await page.evaluate(() => window.goatcounter.count({ path: 'after-switch' }));
+      check('with the switch on, a counter that honours skipgc (the stub) records nothing', await page.evaluate(() => window.visits.length) === counted);
+      // The real script falls back to an image request when sendBeacon refuses.
+      const refused = await page.evaluate(() => new Promise((done) => {
+        const violations = [];
+        document.addEventListener('securitypolicyviolation', (event) => violations.push(event.violatedDirective));
+        const image = new Image();
+        image.onload = image.onerror = () => setTimeout(() => done(violations), 200);
+        image.src = 'https://rocketbox-three.goatcounter.com/count?p=smoke-test';
+      }));
+      check('the page lets the counter fall back to an image request', refused.length === 0, refused.join(', '));
+      await toggle.uncheck();
+      check('the switch clears skipgc', await page.evaluate(() => localStorage.getItem('skipgc')) === null);
       const picture = page.locator('#picture');
       await page.setViewportSize({ width: 360, height: 740 });
       check('Save picture is hidden on phones while loading', await picture.isDisabled() && await picture.isHidden());
       await page.setViewportSize({ width: 421, height: 740 });
       check('Save picture stays visible on wider screens while loading', await picture.isVisible());
+      for (const [width, height] of [[844, 390], [667, 375], [720, 450]]) {
+        await page.setViewportSize({ width, height });
+        const panel = await page.locator('#viewer .panel').boundingBox();
+        check(`${width} × ${height}: leave room to scroll outside the canvas`, height - panel.y >= 64, panel.y);
+      }
       await page.locator('#home-link').click();
       await page.waitForFunction(() => document.body.dataset.view === 'gallery');
       check('returning to the gallery while a direct-linked model loads keeps the interactive chrome',
@@ -449,6 +522,110 @@ try {
     await button.click();
     const on = await held();
     check('the Props switch gives them back', (await button.getAttribute('aria-pressed')) === 'true' && on === before, on);
+  }
+
+  // The render loop stops when nothing moves or the canvas is off screen,
+  // and draws again on demand (#91).
+  if (opened) {
+    const draws = () => page.evaluate(() => window.__drawCalls);
+    const countDraws = async (ms) => {
+      const before = await draws();
+      await page.waitForTimeout(ms);
+      return (await draws()) - before;
+    };
+    const drawsDuring = async (action, ms = 200) => {
+      const before = await draws();
+      await action();
+      await page.waitForTimeout(ms);
+      return (await draws()) - before;
+    };
+    const shot = () => page.locator('#scene').screenshot();
+    await page.locator('#anim-pause').click();
+    await page.waitForTimeout(500);
+    const paused = await countDraws(600);
+    check('paused with nothing moving, the viewer draws nothing', paused === 0, `${paused} draw calls in 600 ms`);
+
+    const dark = await shot();
+    const lit = await drawsDuring(() => page.locator('#lighting').selectOption('warm'));
+    check('a lighting change draws while paused', lit > 0 && !dark.equals(await shot()), `${lit} draw calls`);
+    await page.locator('#lighting').selectOption('studio');
+    await page.waitForTimeout(100);
+
+    const still = await shot();
+    const slid = await drawsDuring(() => page.locator('#m-AK_25_JawOpen').fill('0.2'));
+    check('a face slider draws while paused', slid > 0 && !still.equals(await shot()), `${slid} draw calls`);
+    await page.locator('#m-AK_25_JawOpen').fill('0');
+    await page.waitForTimeout(100);
+
+    await page.locator('#scene').scrollIntoViewIfNeeded();
+    const box = await page.locator('#scene').boundingBox();
+    const beforeOrbit = await shot();
+    const orbit = await drawsDuring(async () => {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 20, { steps: 4 });
+      await page.mouse.up();
+    });
+    check('orbiting draws while paused', orbit > 0 && !beforeOrbit.equals(await shot()), `${orbit} draw calls`);
+
+    // The turn eases out to its end before the loop stops: a later redraw
+    // for another reason finds nothing of it left to play.
+    let settled = Infinity;
+    for (let tries = 0; tries < 20 && settled > 0; tries += 1) settled = await countDraws(400);
+    const redraw = () => page.evaluate(async () => {
+      document.getElementById('lighting').dispatchEvent(new Event('change'));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return window.rocketboxDemo.camera();
+    });
+    const rest = await redraw();
+    let later = rest;
+    for (let i = 0; i < 10; i += 1) later = await redraw();
+    const creep = Math.hypot(...later.map((v, i) => v - rest[i]));
+    check('after an orbit the camera comes to rest before the loop stops', settled === 0 && creep < 0.002,
+      `${settled} draw calls in 400 ms at rest, then ${(creep * 1000).toFixed(1)} mm of travel over ten redraws`);
+
+    // A window moved to a screen of another density while nothing is drawn.
+    const size = () => page.locator('#scene').evaluate((canvas) => ({ width: canvas.width, label: document.getElementById('picture-size').options[0].textContent }));
+    const coarse = await size();
+    const devtools = await context.newCDPSession(page);
+    await devtools.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    await page.waitForTimeout(300);
+    const fine = await size();
+    check('a change of display density is drawn while paused', fine.width === coarse.width * 2 && fine.label.includes(String(fine.width)),
+      JSON.stringify({ coarse, fine }));
+    await devtools.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.waitForTimeout(300);
+    const again = await size();
+    check('and a second change after it', again.width === coarse.width, JSON.stringify({ coarse, again }));
+    await devtools.detach();
+
+    await page.locator('#anim-pause').click();
+    await page.waitForTimeout(150);
+    const playing = await countDraws(600);
+    check('playing draws every frame', playing > 0, `${playing} draw calls in 600 ms`);
+
+    // Two crossings delivered in one batch: the last one is where the canvas is now.
+    const batch = (...crossings) => page.evaluate((list) => window.__sceneObserved(list.map((isIntersecting) => ({ isIntersecting }))), crossings);
+    await batch(true, false);
+    await page.waitForTimeout(100);
+    const left = await countDraws(300);
+    await batch(false, true);
+    await page.waitForTimeout(100);
+    const returned = await countDraws(300);
+    check('a batch of crossings counts by its last entry', left === 0 && returned > 0, `${left} draw calls after in-then-out, ${returned} after out-then-in`);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    const offscreen = await countDraws(600);
+    check('off screen, the viewer draws nothing', offscreen === 0, `${offscreen} draw calls in 600 ms`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    const back = await countDraws(600);
+    check('back on screen, the viewer draws again', back > 0, `${back} draw calls in 600 ms`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(200);
   }
 
   // The fixture starts at mid and also has low. Leave the plain example
@@ -698,6 +875,104 @@ try {
       delete window.__preventedArrowKeys;
     });
   }
+  if (opened && site) {
+    // Capture the copied URL without touching the user's clipboard.
+    await page.goto(new URL(`?avatar=${id}&lod=low&anim=walk&animTime=0.25&unrelated=1`, base).href);
+    await shown(id);
+    const historyLength = await page.evaluate(() => {
+      Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: (url) => { window.copiedLink = url; } } });
+      return window.history.length;
+    });
+    await page.selectOption('#lighting', 'dusk');
+    await page.locator('#m-AK_25_JawOpen').fill('0.4');
+    await page.locator('#copy-link').click();
+    check('Copy link says "Copied" on the button itself, which is no live region',
+      await page.locator('#copy-link').textContent() === 'Copied' && await page.locator('#copy-link').getAttribute('aria-live') === null);
+    const link = new URL(await page.evaluate(() => window.copiedLink));
+    check('the share link only includes the selected face weights and viewer settings',
+      !link.searchParams.has('unrelated') && link.searchParams.get('AK_25_JawOpen') === '0.4' &&
+      !link.searchParams.has('AK_44_MouthSmileLeft'));
+    check('editing and copying leave history alone', await page.evaluate(() => window.history.length) === historyLength);
+    await page.goto(link.href);
+    await shown(id);
+    const pose = await page.evaluate(() => window.rocketboxDemo.animation());
+    check('a share link restores the level, paused frame, lighting and face',
+      await page.evaluate(() => window.rocketboxDemo.current().lod) === 'low' &&
+      pose.clip === 'walk' && pose.time === 0.25 && await page.locator('#anim-pause').getAttribute('aria-pressed') === 'true' &&
+      await page.inputValue('#lighting') === 'dusk' && await page.inputValue('#m-AK_25_JawOpen') === '0.4');
+    await page.locator('#anim-pause').click();
+    await page.locator('#anim-inplace').click();
+    await page.evaluate(() => Object.defineProperty(window.navigator, 'clipboard', { value: undefined }));
+    await page.locator('#copy-link').click();
+    const fallback = new URL(await page.inputValue('#share-url'));
+    check('without clipboard access the selectable link preserves motion without freezing playback',
+      await page.locator('#share-url').isVisible() && !fallback.searchParams.has('animTime') && fallback.searchParams.get('inplace') === 'false');
+
+    // The field is offered with the same hint, and for as long, as the other
+    // Copy button's fallback; then it goes, so it cannot show an old link.
+    const offer = await page.evaluate(() => {
+      const button = document.getElementById('copy-link');
+      const field = document.getElementById('share-url');
+      const timers = [];
+      const setTimeout = window.setTimeout;
+      window.setTimeout = (fn, ms) => timers.push({ fn, ms });
+      try {
+        button.click();
+      } finally {
+        window.setTimeout = setTimeout;
+      }
+      const shown = { label: button.textContent, visible: !field.hidden, focused: document.activeElement === field, delay: timers.at(-1)?.ms ?? null };
+      timers.at(-1)?.fn();
+      return { ...shown, after: { label: button.textContent, visible: !field.hidden, focused: document.activeElement === button } };
+    });
+    check('the link field comes with a "Press Cmd+C" or "Press Ctrl+C" hint, for at least 4 s',
+      /^Press (Cmd|Ctrl)\+C$/.test(offer.label) && offer.visible && offer.focused && offer.delay >= 4000, JSON.stringify(offer));
+    check('then the field goes and the button takes the focus back',
+      offer.after.label === 'Copy link' && !offer.after.visible && offer.after.focused, JSON.stringify(offer.after));
+
+    // Paused at whatever frame, and copied while an expression still fades
+    // in: the link has the face the fade ends on, in short numbers.
+    await page.waitForTimeout(300);
+    await page.locator('#anim-pause').click();
+    const settings = new URL(await page.evaluate(() => {
+      const picker = document.getElementById('expression');
+      picker.value = 'happy';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('copy-link').click();
+      return document.getElementById('share-url').value;
+    })).searchParams;
+    const numbers = [...settings].filter(([name]) => name === 'animTime' || name.startsWith('AK_'));
+    check('a link copied during an expression fade carries the whole expression, in numbers of at most three decimals',
+      settings.has('animTime') && settings.get('AK_44_MouthSmileLeft') === '1' && numbers.every(([, value]) => /^\d+(\.\d{1,3})?$/.test(value)),
+      JSON.stringify(numbers));
+
+    // Stepping on and straight back while the next avatar still downloads
+    // leaves the avatar on screen as it was, Copy link included.
+    if (cards.length > 1) {
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      const hold = async (route) => {
+        await held;
+        await route.continue().catch(() => {});
+      };
+      await page.route('**/*.glb', hold);
+      cancelling = true;
+      try {
+        await page.locator('#next').click();
+        await page.waitForRequest('**/*.glb', { timeout: TIMEOUT });
+        const during = await page.locator('#copy-link').isDisabled();
+        await page.locator('#prev').click();
+        await page.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        check('stepping back to the avatar on screen enables Copy link again', during && await page.locator('#copy-link').isEnabled(), `disabled while loading: ${during}`);
+      } finally {
+        release();
+        await page.unroute('**/*.glb', hold);
+        await page.waitForTimeout(250);
+        cancelling = false;
+      }
+    }
+  }
+
   // a late console message or request still counts
   await page.waitForTimeout(250);
 } catch (err) {

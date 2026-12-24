@@ -75,10 +75,16 @@ export interface PlayOptions {
   /** Crossfade from the clip playing now, in seconds. 0 cuts. Defaults to the animator's `fade`. */
   fade?: number;
   /**
-   * `true` loops, `false` plays once and holds the last frame. Defaults to the
-   * clip's own `loop` (see `clipInfo`), and to `true` when the clip carries none.
+   * `true` loops, `false` plays once. Defaults to false with `then`, otherwise
+   * to the clip's own `loop` (see `clipInfo`), or true when the clip carries none.
    */
   loop?: boolean;
+  /**
+   * Play this clip after one run instead of holding the last frame. It plays
+   * with this call's `inPlace`, the animator's `fade` and its own loop
+   * setting. An explicit loop: true takes precedence.
+   */
+  then?: AnimationClip;
   /** Hold the root bone's horizontal travel. Defaults to the animator's `inPlace`. */
   inPlace?: boolean;
   /** Playback speed; 1 by default. */
@@ -198,6 +204,11 @@ export class AvatarAnimator {
   /** Weight ramps run by `update`: crossfades and fade-outs. */
   private readonly ramps = new Map<AnimationAction, Ramp>();
   private active: AnimationAction | null = null;
+  private held = false;
+  private followUp: { clip: AnimationClip; inPlace: boolean; finished: boolean } | null = null;
+  private readonly onFinished = ({ action }: { action: AnimationAction }) => {
+    if (action === this.active && this.followUp) this.followUp.finished = true;
+  };
 
   constructor(target: AvatarTarget, options: AvatarAnimatorOptions = {}) {
     this.root = avatarScene(target);
@@ -253,6 +264,11 @@ export class AvatarAnimator {
   /** The action playing now (or fading in), if any. */
   get current(): AnimationAction | null {
     return this.active;
+  }
+
+  /** True between `pause()` and `resume()`: `update` then holds the pose. */
+  get paused(): boolean {
+    return this.held;
   }
 
   /**
@@ -336,15 +352,18 @@ export class AvatarAnimator {
    * `current`) is not always the one an earlier `play` of this clip gave.
    */
   play(clip: AnimationClip, options: PlayOptions = {}): AnimationAction {
+    if (options.then !== undefined) assertClip(options.then);
     const fade = Math.max(0, options.fade ?? this.options.fade);
-    const report = this.bindReport(clip, options.inPlace ?? this.options.inPlace);
+    const inPlace = options.inPlace ?? this.options.inPlace;
+    const report = this.bindReport(clip, inPlace);
     if (report.unmatched && this.options.warnUnmatched) warnUnmatched(clip, report, this.nodes);
     const bound = report.clip;
     const action = this.actionFor(bound, fade > 0, options.restart === true);
     const previous = this.active;
     if (previous === action && action.isRunning() && !options.restart) return action;
 
-    const loop = options.loop ?? clipInfo(clip)?.loop ?? true;
+    const loop = options.loop ?? (options.then ? false : (clipInfo(clip)?.loop ?? true));
+    this.setFollowUp(loop ? undefined : options.then, inPlace);
     action.setLoop(loop ? LoopRepeat : LoopOnce, Infinity);
     action.clampWhenFinished = !loop;
     action.timeScale = options.timeScale ?? 1;
@@ -378,13 +397,30 @@ export class AvatarAnimator {
     return action;
   }
 
+  private setFollowUp(clip?: AnimationClip, inPlace = false): void {
+    if (this.followUp) this.mixer.removeEventListener('finished', this.onFinished);
+    this.followUp = clip ? { clip, inPlace, finished: false } : null;
+    if (clip) this.mixer.addEventListener('finished', this.onFinished);
+  }
+
   /** Fades the current clip out (or stops it at once with 0). */
   stop(fade = this.options.fade): void {
+    this.setFollowUp();
     const action = this.active;
     this.active = null;
     if (!action) return;
     if (fade > 0) this.rampTo(action, 0, fade);
     else this.halt(action);
+  }
+
+  /** Hold playback and fades without changing the mixer's speed. */
+  pause(): void {
+    this.held = true;
+  }
+
+  /** Continue from the frame held by pause(). */
+  resume(): void {
+    this.held = false;
   }
 
   /**
@@ -396,6 +432,7 @@ export class AvatarAnimator {
    * playback still fades toward the target weight.
    */
   update(delta: number): void {
+    if (this.held) return;
     for (const action of this.superseded) {
       const next = action.time + delta * action.getEffectiveTimeScale() * this.mixer.timeScale;
       if (next >= action.getClip().duration || next < 0) action.paused = true;
@@ -410,6 +447,12 @@ export class AvatarAnimator {
       if (ramp.to === 0) this.halt(action);
     }
     this.mixer.update(delta);
+    // The mixer dispatches finished while stepping its actions. Switch only
+    // after that step, then pose the first frame now, even for a cut.
+    if (this.followUp?.finished) {
+      this.play(this.followUp.clip, { inPlace: this.followUp.inPlace });
+      this.mixer.update(0);
+    }
     this.bounds?.update();
   }
 
@@ -419,6 +462,8 @@ export class AvatarAnimator {
    * when it next draws the avatar.
    */
   dispose(): void {
+    this.setFollowUp();
+    this.held = false;
     this.bounds?.dispose();
     this.ramps.clear();
     this.mixer.stopAllAction();
