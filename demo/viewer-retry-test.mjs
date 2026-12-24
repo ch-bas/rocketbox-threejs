@@ -224,7 +224,7 @@ async function cannotStart(size) {
 async function animationStatusAfterBack(size, animationsFail) {
   const { context, page, ids, click } = await open(size, 0);
   if (animationsFail) {
-    await page.route(/\\/animations\\/.*\\.glb/, (route) => route.abort());
+    await page.route(/\/animations\/.*\.glb/, (route) => route.abort());
   }
   await click(ids[1]);
   await page.waitForFunction((id) => document.body.dataset.ready === id, ids[1], { timeout: 30_000 });
@@ -236,7 +236,7 @@ async function animationStatusAfterBack(size, animationsFail) {
 
   let releaseNext;
   const nextRequestStarted = new Promise((resolve) => (releaseNext = resolve));
-  await page.route(/\\.glb(?:\\?.*)?$/, async (route) => {
+  await page.route(/\.glb(?:\?.*)?$/, async (route) => {
     if (route.request().url().includes('/animations/')) return route.continue();
     releaseNext();
     await new Promise((resolve) => setTimeout(resolve, 1500));
