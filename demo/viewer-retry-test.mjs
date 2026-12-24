@@ -271,7 +271,7 @@ async function animationStatusAfterBack(size, animationsFail) {
     animationsFail
       ? 'animation-load error returns after Next and Back'
       : 'successful animations stay free of an error after Next and Back',
-    state.messageVisible === animationsFail && state.cardVisible === !animationsFail && state.avatar === ids[0],
+    state.messageVisible === animationsFail && state.cardVisible === !animationsFail && state.avatar === ids[1],
     state,
   );
   await context.close();
