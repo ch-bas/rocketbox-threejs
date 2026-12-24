@@ -66,7 +66,7 @@ async function open(size, failures) {
   });
   await page.goto(process.env.DEMO_URL ?? server.resolvedUrls.local[0]);
   await page.waitForFunction(() => document.body.dataset.app === 'ready');
-  const ids = await page.evaluate(() => [...document.querySelectorAll('#grid a.avatar-card')].slice(0, 2).map((a) => a.dataset.id));
+  const ids = await page.evaluate(() => [...document.querySelectorAll('#grid a.avatar-card')].slice(0, 3).map((a) => a.dataset.id));
   const click = (id) => page.locator(`#grid a.avatar-card[data-id="${id}"]`).click();
   // The error once it shows with `button` (or without one, for null).
   const error = async (button) => {
@@ -226,8 +226,8 @@ async function animationStatusAfterBack(size, animationsFail) {
   if (animationsFail) {
     await page.route(/\\/animations\\/.*\\.glb/, (route) => route.abort());
   }
-  await click(ids[0]);
-  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[0], { timeout: 30_000 });
+  await click(ids[1]);
+  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[1], { timeout: 30_000 });
   await page.waitForFunction(
     (failed) => document.getElementById('anim-error').hidden === !failed,
     animationsFail,
@@ -255,7 +255,7 @@ async function animationStatusAfterBack(size, animationsFail) {
     }),
   ]);
   await page.locator('#prev').click();
-  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[0], { timeout: 15_000 });
+  await page.waitForFunction((id) => document.body.dataset.ready === id, ids[1], { timeout: 15_000 });
   await page.waitForFunction(
     (failed) => document.getElementById('anim-error').hidden === !failed,
     animationsFail,
