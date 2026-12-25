@@ -157,14 +157,16 @@ export const paramOff = (value) => typeof value === 'string' && /^(0|false|off|n
 
 /**
  * The viewer's options from one URL's query: `anim` (a clip name or null),
- * `inPlace` (true, false, or null when the URL does not say) and `animTime`
- * (seconds to freeze at, or null).
+ * `loop` and `inPlace` (true, false, or null when the URL does not say) and
+ * `animTime` (seconds to freeze at, or null).
  */
 export function animParams(params) {
+  const loop = params.get('loop');
   const inplace = params.get('inplace');
   const time = params.has('animTime') ? Number(params.get('animTime')) : NaN;
   return {
     anim: params.get('anim'),
+    loop: loop === null ? null : !paramOff(loop),
     inPlace: inplace === null ? null : !paramOff(inplace),
     animTime: Number.isFinite(time) ? time : null,
   };

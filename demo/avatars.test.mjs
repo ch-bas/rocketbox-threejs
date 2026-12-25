@@ -196,8 +196,10 @@ test('animParams reads the animation switches of one URL', () => {
   for (const off of ['0', 'false', 'off', 'no', 'OFF', ' No ']) assert.equal(paramOff(off), true, off);
   for (const on of ['1', 'true', 'on', 'yes', '']) assert.equal(paramOff(on), false, on);
   const q = (s) => animParams(new URLSearchParams(s));
-  assert.deepEqual(q(''), { anim: null, inPlace: null, animTime: null });
-  assert.deepEqual(q('anim=walk&inplace=false&animTime=0.5'), { anim: 'walk', inPlace: false, animTime: 0.5 });
+  assert.deepEqual(q(''), { anim: null, loop: null, inPlace: null, animTime: null });
+  assert.deepEqual(q('anim=walk&loop=false&inplace=false&animTime=0.5'), { anim: 'walk', loop: false, inPlace: false, animTime: 0.5 });
+  assert.equal(q('loop=off').loop, false);
+  assert.equal(q('loop=true').loop, true);
   assert.equal(q('inplace=off').inPlace, false);
   assert.equal(q('inplace=1').inPlace, true);
   assert.equal(q('animTime=abc').animTime, null);

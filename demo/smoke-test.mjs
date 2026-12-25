@@ -891,7 +891,7 @@ try {
     const link = new URL(await page.evaluate(() => window.copiedLink));
     check('the share link only includes the selected face weights and viewer settings',
       !link.searchParams.has('unrelated') && link.searchParams.get('AK_25_JawOpen') === '0.4' &&
-      !link.searchParams.has('AK_44_MouthSmileLeft'));
+      !link.searchParams.has('AK_44_MouthSmileLeft') && !link.searchParams.has('loop') && !link.searchParams.has('expression'));
     check('editing and copying leave history alone', await page.evaluate(() => window.history.length) === historyLength);
     await page.goto(link.href);
     await shown(id);
@@ -945,6 +945,24 @@ try {
     check('a link copied during an expression fade carries the whole expression, in numbers of at most three decimals',
       settings.has('animTime') && settings.get('AK_44_MouthSmileLeft') === '1' && numbers.every(([, value]) => /^\d+(\.\d{1,3})?$/.test(value)),
       JSON.stringify(numbers));
+
+    // Loop switched off on a clip that loops, with a named expression: the
+    // opened link plays the clip once and its picker names the expression.
+    await page.locator('#anim-loop').click();
+    await page.locator('#copy-link').click();
+    const switched = new URL(await page.inputValue('#share-url'));
+    check('a link copied with Loop switched off and an expression picked says so',
+      switched.searchParams.get('loop') === 'false' && switched.searchParams.get('expression') === 'happy', switched.search);
+    await page.goto(switched.href);
+    await shown(id);
+    const restored = {
+      loop: await page.locator('#anim-loop').getAttribute('aria-pressed'),
+      plays: (await page.evaluate(() => window.rocketboxDemo.animation()))?.loop,
+      expression: await page.inputValue('#expression'),
+      smile: await page.inputValue('#m-AK_44_MouthSmileLeft'),
+    };
+    check('the opened link keeps Loop off, plays the clip once and names the expression the face shows',
+      restored.loop === 'false' && restored.plays === false && restored.expression === 'happy' && restored.smile === '1', JSON.stringify(restored));
 
     // Stepping on and straight back while the next avatar still downloads
     // leaves the avatar on screen as it was, Copy link included.
