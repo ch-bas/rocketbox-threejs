@@ -154,7 +154,14 @@ async function writeWhole(dest, bytes) {
  */
 export async function fetchExample(example, { base = DEFAULT_BASE, root = ROOT, log = console.log, timeout = TIMEOUT_MS } = {}) {
   const spec = specFor(example);
-  const baseUrl = new URL(base.endsWith('/') ? base : `${base}/`);
+  const invalidBase = `--base must be an http(s) URL of the folder that holds index.json, got ${JSON.stringify(base)}; include http:// or https:// (for a local server, e.g. http://localhost:8080/)`;
+  let baseUrl;
+  try {
+    baseUrl = new URL(base.endsWith('/') ? base : `${base}/`);
+  } catch {
+    throw new Error(invalidBase);
+  }
+  if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') throw new Error(invalidBase);
   const indexUrl = new URL('index.json', baseUrl);
   const indexBytes = await download(indexUrl, timeout);
   let index;
