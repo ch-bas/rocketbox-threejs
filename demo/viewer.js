@@ -449,7 +449,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     const skeleton = own ?? (record.gender === 'male' ? 'male' : 'female');
     const set = await clipSet(skeleton);
     const animator = new AvatarAnimator(avatar, { fade: anim.fade });
-    // this load's URL: a clip and the in-place switch when it names them
+    // this load's URL: a clip and the loop and in-place switches when it names them
     const asked = animParams(loadParams);
     if (asked.anim !== null) anim.clip = asked.anim;
     else if (!keepClip) anim.clip = 'idle';
@@ -460,7 +460,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (!set.get(anim.clip)) anim.clip = 'idle';
     const info = set.info(anim.clip);
     anim.category = info?.category ?? 'idle';
-    anim.loop = info?.loop ?? true;
+    anim.loop = asked.loop ?? info?.loop ?? true;
     $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
     return { animator, set, skeleton, ownSkeleton: own !== null };
   }
@@ -631,6 +631,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       $('lighting').value = lighting;
       setLighting(lighting);
     }
+    // the picker only: the face takes the expression once the avatar is in
+    const expression = params.get('expression');
+    if (Object.hasOwn(EXPRESSIONS, expression)) $('expression').value = expression;
     document.body.dataset.ready = '';
     $('error').hidden = true;
     setLoading(0);
@@ -934,9 +937,13 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (['face', 'side', 'back'].includes(view)) query.set('view', view);
     if (current.animator?.current) {
       query.set('anim', anim.clip);
+      // only when switched away from the clip's own default
+      if (anim.loop !== (current.set.info(anim.clip)?.loop ?? true)) query.set('loop', String(anim.loop));
       query.set('inplace', String(anim.inPlace));
       if (anim.paused) query.set('animTime', short(current.animator.current.time));
     }
+    const expression = $('expression').value;
+    if (expression !== 'neutral' && expression !== 'custom') query.set('expression', expression);
     for (const name of morphNames) {
       const weight = short(weights.get(name) ?? 0);
       if (weight !== '0') query.set(name, weight);
@@ -1013,7 +1020,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     current: () => (current ? { id: current.record.id, lod: current.lod } : null),
     animation: () =>
       current?.animator?.current
-        ? { clip: anim.clip, skeleton: current.skeleton, time: current.animator.current.time, scale: current.set.scaleFor(current.avatar) }
+        ? { clip: anim.clip, loop: current.animator.current.loop !== THREE.LoopOnce, skeleton: current.skeleton, time: current.animator.current.time, scale: current.set.scaleFor(current.avatar) }
         : null,
     props: () => held.map(({ hand, grip }) => ({ hand, grip })),
     camera: () => camera.position.toArray(),
