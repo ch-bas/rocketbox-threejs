@@ -476,7 +476,7 @@ Fehlerberichte, Probleme mit Avataren und Pull Requests sind willkommen: siehe [
 
 ## Datenschutz
 
-Die Demo-Seite zählt Besuche mit [GoatCounter](https://www.goatcounter.com/): ohne Cookies und ohne personenbezogene Daten. Erfasst wird, welche Seiten und Avatare in welcher Stufe angesehen und welche Bedienelemente verwendet werden (Talk, Copy, Beleuchtung, Filter, Blendshape-Regler nach Shape-Namen). Text, der ins Suchfeld eingegeben wird, wird nie gesendet. Die Loader-Bibliothek und die `.glb`-Dateien enthalten kein Tracking.
+Die Demo-Seite zählt Besuche mit [GoatCounter](https://www.goatcounter.com/): ohne Cookies und ohne personenbezogene Daten. Erfasst wird, welche Seiten und Avatare in welcher Stufe angesehen und welche Bedienelemente verwendet werden (Talk, Copy, Beleuchtung, Filter, Blendshape-Regler nach Shape-Namen). Text, der ins Suchfeld eingegeben wird, wird nie gesendet. Der Schalter Don't count me in der Fußzeile setzt in diesem Browser das `skipgc`-Flag von GoatCounter, sodass dieser Browser keine Zählanfragen sendet. Die Loader-Bibliothek und die `.glb`-Dateien enthalten kein Tracking.
 
 ## Danksagungen und Lizenz
 

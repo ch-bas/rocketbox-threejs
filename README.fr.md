@@ -476,7 +476,7 @@ Les rapports de bugs, les problèmes d’avatars et les pull requests sont les b
 
 ## Confidentialité
 
-La page de démo compte les visites avec [GoatCounter](https://www.goatcounter.com/) : sans cookies et sans données personnelles. Elle enregistre les pages et avatars consultés, à quel niveau, et les contrôles utilisés (Talk, Copy, éclairage, filtres, curseurs de blendshapes par nom de forme). Le texte saisi dans le champ de recherche n’est jamais envoyé. La bibliothèque de chargement et les fichiers `.glb` ne contiennent aucun pistage.
+La page de démo compte les visites avec [GoatCounter](https://www.goatcounter.com/) : sans cookies et sans données personnelles. Elle enregistre les pages et avatars consultés, à quel niveau, et les contrôles utilisés (Talk, Copy, éclairage, filtres, curseurs de blendshapes par nom de forme). Le texte saisi dans le champ de recherche n’est jamais envoyé. L’interrupteur Don't count me du pied de page active l’indicateur `skipgc` de GoatCounter dans ce navigateur, qui n’envoie alors aucune requête de comptage. La bibliothèque de chargement et les fichiers `.glb` ne contiennent aucun pistage.
 
 ## Crédits et licence
 

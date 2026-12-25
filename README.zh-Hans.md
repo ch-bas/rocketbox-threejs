@@ -476,7 +476,7 @@ out/        构建输出：.glb 文件、thumbs/、animations/、raw/、report.j
 
 ## 隐私
 
-演示页面使用 [GoatCounter](https://www.goatcounter.com/) 统计访问量：不使用 Cookie，不收集个人数据。它会记录浏览了哪些页面和虚拟形象、使用的级别，以及使用了哪些控件（Talk、Copy、光照、筛选、按形态键名称区分的面部滑块）。在搜索框中输入的文字永远不会被发送。加载器库和 `.glb` 文件不包含任何跟踪代码。
+演示页面使用 [GoatCounter](https://www.goatcounter.com/) 统计访问量：不使用 Cookie，不收集个人数据。它会记录浏览了哪些页面和虚拟形象、使用的级别，以及使用了哪些控件（Talk、Copy、光照、筛选、按形态键名称区分的面部滑块）。在搜索框中输入的文字永远不会被发送。页脚的 Don't count me 开关会在此浏览器中设置 GoatCounter 的 `skipgc` 标志，因此该浏览器不会发送任何统计请求。加载器库和 `.glb` 文件不包含任何跟踪代码。
 
 ## 致谢与许可
 

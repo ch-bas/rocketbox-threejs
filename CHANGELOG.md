@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The nine translated READMEs say under Privacy, as the English one does, that the demo footer's Don't count me switch sets GoatCounter's `skipgc` flag, so the browser sends no counting requests.
+
 ## [0.3.0] - 2026-12-24
 
 A release mostly from outside contributors. The library's `AvatarAnimator` can play a clip once and go on to the next, and pause and resume. The demo gets a Copy link button that keeps the pose, clip and lighting, stops drawing when nothing moves, and no longer downloads every avatar passed while stepping. A new command fetches the avatar files an example needs, and the TypeScript examples in the docs are type-checked on every pull request.
