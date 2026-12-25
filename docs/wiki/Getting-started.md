@@ -130,7 +130,7 @@ renderer.setAnimationLoop((time) => {
 
 `Timer` replaces `Clock`, which three.js deprecates since r183 (it logs a warning). It is part of `three` since r179: on r160 to r178, import it from `three/addons/misc/Timer.js` instead, and before r174 also leave out `timer.connect(document)`, which that version does by itself. `AvatarAnimator` also plays any other `AnimationClip` whose tracks use the Biped bone names (`Bip01 Pelvis` or `Bip01_Pelvis`, …). See [[Rig and animation]] for the clip list, why `clipFor` scales the hips, and which avatars use which set.
 
-`play` options: `fade` (seconds, `0` cuts), `loop` (default: the clip's own flag, so `wave` plays once and `idle` loops; `false` plays once and holds the last frame), `inPlace`, `timeScale` and `restart`. `animator.stop(fade?)` fades the current clip out; `animator.current` is the action playing now.
+`play` options: `fade` (seconds, `0` cuts), `loop` (default: the clip's own flag, so `wave` plays once and `idle` loops; `false` plays once and holds the last frame), `then` (the clip to play next, so `animator.play(wave, { then: idle })` waves once and goes back to idle), `inPlace`, `timeScale` and `restart`. `animator.pause()` holds the current frame, `animator.resume()` continues from it, and `animator.paused` says which state it is in. `animator.stop(fade?)` fades the current clip out; `animator.current` is the action playing now.
 
 ## 6. Switch levels of detail
 
