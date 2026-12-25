@@ -794,6 +794,15 @@ test('fetch-avatars: the failure lines say what went wrong', async () => {
       assert.throws(() => filesFor(name, {}), /unknown example/);
       await assert.rejects(fetchExample(name, { ...quiet, base }), /unknown example/);
     }
+    for (const invalid of ['foo', './out', 'localhost:8080', 'file:///tmp/x/', 'ftp://example.invalid/', 'mailto:user@example.invalid', 'http://']) {
+      await assert.rejects(fetchExample('plain-html', { ...quiet, base: invalid }), (error) => {
+        assert.ok(error.message.includes('--base'), error.message);
+        assert.ok(error.message.includes(JSON.stringify(invalid)), error.message);
+        assert.match(error.message, /http.*index\.json/);
+        assert.ok(error.message.includes('http://localhost:8080/'), error.message);
+        return true;
+      });
+    }
     // An index that lists the file without a checksum is not "not in index.json".
     const bare = { avatars: [{ id: 'Female_Adult_01', levels: { mid: { file: 'Female_Adult_01.mid.glb' } } }] };
     assert.throws(() => filesFor('plain-html', bare), /lists Female_Adult_01\.mid\.glb without a sha256/);
