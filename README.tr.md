@@ -476,7 +476,7 @@ Hata bildirimleri, avatar sorunları ve pull request'ler memnuniyetle karşılan
 
 ## Gizlilik
 
-Demo sayfası ziyaretleri [GoatCounter](https://www.goatcounter.com/) ile sayar: çerez yok, kişisel veri yok. Hangi sayfaların ve avatarların hangi seviyede görüntülendiğini ve hangi kontrollerin kullanıldığını (Talk, Copy, aydınlatma, filtreler, şekil adına göre yüz kaydırıcıları) kaydeder. Arama kutusuna yazılan metin asla gönderilmez. Yükleyici kütüphanesi ve `.glb` dosyaları hiçbir izleme içermez.
+Demo sayfası ziyaretleri [GoatCounter](https://www.goatcounter.com/) ile sayar: çerez yok, kişisel veri yok. Hangi sayfaların ve avatarların hangi seviyede görüntülendiğini ve hangi kontrollerin kullanıldığını (Talk, Copy, aydınlatma, filtreler, şekil adına göre yüz kaydırıcıları) kaydeder. Arama kutusuna yazılan metin asla gönderilmez. Altbilgideki Don't count me anahtarı, bu tarayıcıda GoatCounter'ın `skipgc` bayrağını ayarlar; böylece tarayıcı hiçbir sayım isteği göndermez. Yükleyici kütüphanesi ve `.glb` dosyaları hiçbir izleme içermez.
 
 ## Emeği geçenler ve lisans
 

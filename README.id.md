@@ -476,7 +476,7 @@ Laporan bug, masalah avatar, dan pull request sangat diterima: lihat [CONTRIBUTI
 
 ## Privasi
 
-Halaman demo menghitung kunjungan dengan [GoatCounter](https://www.goatcounter.com/): tanpa cookie dan tanpa data pribadi. Halaman ini mencatat halaman dan avatar mana yang dilihat, pada level apa, serta kontrol mana yang digunakan (Talk, Copy, pencahayaan, filter, slider wajah berdasarkan nama bentuk). Teks yang diketik di kotak pencarian tidak pernah dikirim. Pustaka loader dan berkas `.glb` tidak berisi pelacakan apa pun.
+Halaman demo menghitung kunjungan dengan [GoatCounter](https://www.goatcounter.com/): tanpa cookie dan tanpa data pribadi. Halaman ini mencatat halaman dan avatar mana yang dilihat, pada level apa, serta kontrol mana yang digunakan (Talk, Copy, pencahayaan, filter, slider wajah berdasarkan nama bentuk). Teks yang diketik di kotak pencarian tidak pernah dikirim. Sakelar Don't count me di footer menyetel flag `skipgc` milik GoatCounter di browser ini, sehingga browser ini tidak mengirim permintaan penghitungan apa pun. Pustaka loader dan berkas `.glb` tidak berisi pelacakan apa pun.
 
 ## Kredit dan lisensi
 
