@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `node examples/fetch-avatars.mjs <example> --base <url>` accepts a URL with a query or a fragment: the query goes on every request, and `index.json` is no longer blamed for a file outside the download folder ([#368](https://github.com/ch-bas/rocketbox-threejs/issues/368)).
+
 ## [0.3.1] - 2026-12-28
 
 Fixes and documentation after 0.3.0, nearly all from outside contributors, and one new example: the loader from a CDN in a single HTML file. The demo's Copy link keeps the Loop switch and the picked expression, a failed animation load keeps its message, and `fetch-avatars` explains a wrong `--base`. The library's API is unchanged.

@@ -110,6 +110,27 @@ export function filesFor(example, index) {
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /**
+ * `base` split into the folder the files are in, with a trailing slash, and
+ * the query that goes on every request, as joinAssetUrl in src/lib puts it. A
+ * fragment is dropped: it is never sent to a server.
+ */
+function splitBase(base) {
+  const baseUrl = new URL(base);
+  const query = baseUrl.search;
+  baseUrl.search = '';
+  baseUrl.hash = '';
+  if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
+  return { baseUrl, query };
+}
+
+/** `url` with the base's query, or as it is when the base has none. */
+function withQuery(url, query) {
+  const full = new URL(url);
+  if (query) full.search = query;
+  return full;
+}
+
+/**
  * Where `file`, a name from index.json, is written under `dir` and fetched
  * from under `baseUrl`. The names come from a downloaded document, so one that
  * would leave the folder or the base (`..`, an absolute path, a backslash, a
@@ -162,13 +183,14 @@ export async function fetchExample(example, { base = DEFAULT_BASE, root = ROOT, 
   const spec = specFor(example);
   const invalidBase = `--base must be an http(s) URL of the folder that holds index.json, got ${JSON.stringify(base)}; include http:// or https:// (for a local server, e.g. http://localhost:8080/)`;
   let baseUrl;
+  let query;
   try {
-    baseUrl = new URL(base.endsWith('/') ? base : `${base}/`);
+    ({ baseUrl, query } = splitBase(base));
   } catch {
     throw new Error(invalidBase);
   }
   if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') throw new Error(invalidBase);
-  const indexUrl = new URL('index.json', baseUrl);
+  const indexUrl = withQuery(new URL('index.json', baseUrl), query);
   const indexBytes = await download(indexUrl, timeout);
   let index;
   try {
@@ -202,7 +224,7 @@ export async function fetchExample(example, { base = DEFAULT_BASE, root = ROOT, 
     }
     // index.json is written as it was served, every level listed: the dev
     // server offers only the levels whose files are on disk.
-    const bytes = file === 'index.json' ? indexBytes : await download(url, timeout);
+    const bytes = file === 'index.json' ? indexBytes : await download(withQuery(url, query), timeout);
     const actual = sha256(bytes);
     if (expected && actual !== expected) {
       throw new Error(`${file}: sha256 ${actual} does not match index.json (${expected})`);

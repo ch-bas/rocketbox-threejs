@@ -859,7 +859,18 @@ test('fetch-avatars: the failure lines say what went wrong', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rocketbox-fetch-errors-'));
   const quiet = { root, log: () => {} };
   let hang;
+  const glb = Buffer.from('not really a glb');
+  const checksum = createHash('sha256').update(glb).digest('hex');
+  let name = 'Female_Adult_01.mid.glb';
+  const seen = [];
   const server = createServer((request, response) => {
+    seen.push(request.url);
+    const [path] = request.url.split('?');
+    if (path === '/site/index.json') {
+      const avatars = [{ id: 'Female_Adult_01', levels: { mid: { file: name, sha256: checksum } } }];
+      return response.writeHead(200).end(JSON.stringify({ avatars }));
+    }
+    if (path === '/site/Female_Adult_01.mid.glb') return response.writeHead(200).end(glb);
     if (request.url === '/html/index.json') return response.writeHead(200).end('<!doctype html>');
     if (request.url === '/slow/index.json') return void (hang = response); // never answered
     response.writeHead(404).end();
@@ -901,6 +912,23 @@ test('fetch-avatars: the failure lines say what went wrong', async () => {
       return true;
     });
     await assert.rejects(fetchExample('plain-html', { ...quiet, base: `${base}slow/`, timeout: 200 }), /could not fetch .*slow\/index\.json: no answer within 0\.2 s/);
+    assert.deepEqual(readdirSync(root), []);
+    // A base copied from a page URL: its query goes on every request, its
+    // fragment on none, and neither makes a valid file name look hostile.
+    const bases = { 'site/': '', site: '', 'site/?v=2': '?v=2', 'site?v=2': '?v=2', 'site/#top': '', 'site#top': '', 'site/?v=a/b#top': '?v=a/b' };
+    for (const [given, query] of Object.entries(bases)) {
+      seen.length = 0;
+      const { dir } = await fetchExample('plain-html', { ...quiet, base: `${base}${given}` });
+      assert.deepEqual(seen, [`/site/index.json${query}`, `/site/Female_Adult_01.mid.glb${query}`], given);
+      assert.deepEqual(readFileSync(join(dir, 'Female_Adult_01.mid.glb')), glb, given);
+      rmSync(join(root, 'examples'), { recursive: true });
+    }
+    // With a query on the base, a name that leaves the folder is still refused.
+    for (name of ['../escaped.glb', '%2e%2e/escaped.glb', `${base}elsewhere.glb`]) {
+      seen.length = 0;
+      await assert.rejects(fetchExample('react-avatar-table', { ...quiet, base: `${base}site/?v=2` }), /outside the download folder/, name);
+      assert.deepEqual(seen, ['/site/index.json?v=2'], `${name}: something was fetched`);
+    }
     assert.deepEqual(readdirSync(root), []);
   } finally {
     hang?.destroy();
