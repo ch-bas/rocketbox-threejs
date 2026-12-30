@@ -143,6 +143,11 @@ function isFiniteVec3(value: unknown): value is readonly [number, number, number
  * object of its own.
  */
 export function attachToHand(avatar: AvatarTarget, object: Object3D, hand: Hand, grip?: Grip | HandGrip): () => void {
+  if ((object as Object3D | null | undefined)?.isObject3D !== true) {
+    const got = typeof object === 'string' ? `the string "${object}"` : object === null ? 'null' : typeof object;
+    const hint = object !== null && typeof object === 'object' && 'scene' in object ? '; pass gltf.scene' : '';
+    throw new TypeError(`rocketbox-threejs: attachToHand expected an Object3D, got ${got}${hint}`);
+  }
   if (!Object.hasOwn(SIDE, hand)) throw new RangeError(`rocketbox-threejs: unknown hand ${JSON.stringify(hand)}`);
   if (typeof grip === 'string' && !Object.hasOwn(HAND_GRIPS, grip)) {
     throw new RangeError(`rocketbox-threejs: unknown grip ${JSON.stringify(grip)}`);
