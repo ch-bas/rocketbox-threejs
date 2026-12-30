@@ -1,11 +1,14 @@
 // node --test 'demo/*.test.mjs'
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { annotation, breaksTheBuild, parseArgs, strictBuild } from './build.mjs';
 
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const dirs = [];
 after(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -97,11 +100,34 @@ test('annotation writes one GitHub warning line, whatever the text holds', () =>
   assert.ok(!annotation('a\nb').includes('\n'));
 });
 
-test('parseArgs takes --base and refuses anything else', () => {
-  assert.deepEqual(parseArgs(['--base=/rocketbox-threejs/']), { base: '/rocketbox-threejs/' });
-  assert.deepEqual(parseArgs(['--base=']), { base: '' });
-  assert.deepEqual(parseArgs([]), { base: null });
-  assert.deepEqual(parseArgs(['--base', '/rocketbox-threejs/']), { base: '/rocketbox-threejs/' });
+test('parseArgs takes --base and --help and refuses anything else', () => {
+  assert.deepEqual(parseArgs(['--base=/rocketbox-threejs/']), { base: '/rocketbox-threejs/', help: false });
+  assert.deepEqual(parseArgs(['--base=']), { base: '', help: false });
+  assert.deepEqual(parseArgs([]), { base: null, help: false });
+  assert.deepEqual(parseArgs(['--base', '/rocketbox-threejs/']), { base: '/rocketbox-threejs/', help: false });
+  assert.deepEqual(parseArgs(['--help']), { base: null, help: true });
+  assert.deepEqual(parseArgs(['-h']), { base: null, help: true });
   assert.throws(() => parseArgs(['--watch']), /unknown argument --watch/);
-  assert.throws(() => parseArgs(['--base']), /unknown argument --base/);
+  assert.throws(() => parseArgs(['--base']), /--base needs a value/);
+  assert.throws(() => parseArgs(['--base', '--watch']), /--base needs a value/);
+});
+
+test('--help and -h print the usage and exit 0 without building', () => {
+  for (const flag of ['--help', '-h']) {
+    const res = spawnSync(process.execPath, [join(ROOT, 'demo', 'build.mjs'), flag], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /^Usage: node demo\/build\.mjs \[options\]/);
+    assert.equal(res.stderr, '');
+  }
+});
+
+test('a usage mistake prints one line and exits 1', () => {
+  for (const [argv, message] of [
+    [['--watch'], 'unknown argument --watch (see --help)\n'],
+    [['--base'], '--base needs a value (see --help)\n'],
+  ]) {
+    const res = spawnSync(process.execPath, [join(ROOT, 'demo', 'build.mjs'), ...argv], { encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    assert.equal(res.stderr, message);
+  }
 });
