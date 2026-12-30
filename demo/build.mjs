@@ -1,6 +1,6 @@
 // The demo's production build, strict: `npm run demo:build`.
 //
-//   node demo/build.mjs [--base <path>]
+//   node demo/build.mjs [--base <path>] [--help]
 //
 // Builds the demo into dist/ like `vite build demo`, and exits 1 when the
 // build fails or when Vite warned that something the page needs is missing.
@@ -18,9 +18,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger } from 'vite';
-import { isMain } from '../pipeline/paths.mjs';
+import { flagValue, isMain, parseCommandLine } from '../pipeline/paths.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+const USAGE = `Usage: node demo/build.mjs [options]
+
+Build the demo into dist/ like \`vite build demo\`, and fail when Vite warns
+that something the page needs is missing.
+--base <path>  Public base path (as \`vite build --base\`).
+--help, -h     Show this message without building.`;
 
 // Rolldown's codes for a name or a module that is not there, and Vite's
 // message for a file it could not find (a stylesheet's url(), an HTML asset).
@@ -57,11 +64,12 @@ export async function strictBuild(inline = {}) {
   return { warnings, broken: warnings.filter(breaksTheBuild), advisory: warnings.filter((w) => !breaksTheBuild(w)) };
 }
 
-/** `--base <path>` or `--base=<path>` (as `vite build --base`), nothing else. */
+/** `--base <path>` or `--base=<path>` (as `vite build --base`), `--help`/`-h`, nothing else. */
 export function parseArgs(argv) {
-  const args = { base: null };
+  const args = { base: null, help: false };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--base' && argv[i + 1] !== undefined) args.base = argv[++i];
+    if (argv[i] === '--help' || argv[i] === '-h') args.help = true;
+    else if (argv[i] === '--base') args.base = flagValue('--base', argv[++i]);
     else if (argv[i].startsWith('--base=')) args.base = argv[i].slice('--base='.length);
     else throw new Error(`unknown argument ${argv[i]}`);
   }
@@ -69,7 +77,11 @@ export function parseArgs(argv) {
 }
 
 async function main() {
-  const { base } = parseArgs(process.argv.slice(2));
+  const { base, help } = parseCommandLine(parseArgs);
+  if (help) {
+    console.log(USAGE);
+    return;
+  }
   const { broken, advisory } = await strictBuild({
     root: HERE,
     configFile: join(HERE, 'vite.config.js'),
