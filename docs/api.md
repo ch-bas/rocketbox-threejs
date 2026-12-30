@@ -679,7 +679,7 @@ Where to stand the avatar, and facing which way, so that playing `clip` to its e
 
 The returned height is the target's less the clip's pelvis height at the end. A clip lowers the hips by its own amount (0.31 m on the female rig) whatever the seat, so most scenes keep their floor's height instead (`position.y = floorY`): the hips then end over the seat, at the clip's own sitting height. An in-place clip ends where it starts, so for one of those the result is where to stand it to begin with. See [Sitting on a chair](#sitting-on-a-chair).
 
-Throws when the clip does not know where its pelvis ends: a clip from elsewhere (no [`ClipInfo`](#clipinfo)), one from a clip file older than 0.2.0 (no `start` or `end`), and a clip that travels but has no valid `end` (its start is never used in its place). The message says which.
+Throws a `TypeError` when `target` is missing, its `position` lacks finite `x`, `y`, `z` coordinates (for example an array instead of a `Vector3`), or its `yaw` is not a finite number; and throws an `Error` when the clip does not know where its pelvis ends: a clip from elsewhere (no [`ClipInfo`](#clipinfo)), one from a clip file older than 0.2.0 (no `start` or `end`), and a clip that travels but has no valid `end` (its start is never used in its place). The message says which.
 
 ### `placementAfter(done, placement, next)`
 
@@ -687,7 +687,7 @@ Throws when the clip does not know where its pelvis ends: a clip from elsewhere 
 function placementAfter(done: AnimationClip, placement: AvatarPlacement, next: AnimationClip): AvatarPlacement;
 ```
 
-Where the avatar must stand for `next` after it stood at `placement` and played `done` to its end, so the pelvis carries on from where `done` left it: the travel and the turn `done` made are moved onto the object. Call it when you switch clips, between frames (after `animator.update`, not inside the mixer's `finished` listener; see the recipe below), and switch with `fade: 0`: the object moves at that moment, so a crossfade would blend two poses that are in different places. The clips were made to follow each other (`sit_down_chair` ends in the first pose of `sit_chair_idle`, which starts like `stand_up_chair`), so the cut does not show. The height stays the placement's. Throws as `startForEnd` does, when `done` does not know where its pelvis ends or `next` where it starts.
+Where the avatar must stand for `next` after it stood at `placement` and played `done` to its end, so the pelvis carries on from where `done` left it: the travel and the turn `done` made are moved onto the object. Call it when you switch clips, between frames (after `animator.update`, not inside the mixer's `finished` listener; see the recipe below), and switch with `fade: 0`: the object moves at that moment, so a crossfade would blend two poses that are in different places. The clips were made to follow each other (`sit_down_chair` ends in the first pose of `sit_chair_idle`, which starts like `stand_up_chair`), so the cut does not show. The height stays the placement's. Throws a `TypeError` for an invalid `placement` (`Vector3` `position` and finite `yaw`), or an `Error` as `startForEnd` does when `done` does not know where its pelvis ends or `next` where it starts.
 
 ### Sitting on a chair
 
