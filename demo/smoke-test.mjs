@@ -417,6 +417,34 @@ try {
     const sliders = page.locator('#morphs input[type="range"]');
     const total = await sliders.count();
     if (site) check('the fixture supplies face sliders', total > 0);
+    if (total > 0 && cards.length > 1) {
+      // Closing a group, then stepping or changing level, used to open it again (#380).
+      const visemes = page.locator('#morphs details.morph-group').filter({ hasText: 'Visemes' });
+      const visemesOpen = () => visemes.evaluate((el) => el.open);
+      const startedOpen = await visemesOpen();
+      await visemes.locator('summary').click();
+      const closed = !(await visemesOpen());
+      const lod = await page.locator('#lods input:checked').inputValue();
+      await page.locator('#next').click();
+      await shown(cards[1]);
+      const stayedClosed = !(await visemesOpen());
+      let stayedOnLevel = stayedClosed;
+      if (await page.locator('#lods input').count() > 1) {
+        const other = await page.locator('#lods input:not(:checked)').first().inputValue();
+        await page.locator(`label[for="lod-${other}"]`).click();
+        await shown(cards[1]);
+        stayedOnLevel = !(await visemesOpen());
+        await page.locator(`label[for="lod-${lod}"]`).click();
+        await shown(cards[1]);
+      }
+      await page.locator('#prev').click();
+      await shown(id);
+      const stayedBack = !(await visemesOpen());
+      await visemes.locator('summary').click();
+      check('a face group closed by hand stays closed on the next avatar, the next level, and the way back',
+        startedOpen && closed && stayedClosed && stayedOnLevel && stayedBack && await visemesOpen(),
+        JSON.stringify({ startedOpen, closed, stayedClosed, stayedOnLevel, stayedBack, openAgain: await visemesOpen() }));
+    }
     if (total > 0) {
       await page.locator('#face-card > summary').focus();
       const reached = new Set();

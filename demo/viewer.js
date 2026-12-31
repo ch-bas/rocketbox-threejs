@@ -160,6 +160,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   let lastStepAt = -Infinity; // when the last avatar was asked for
   let morphNames = [];
   const weights = faceWeights(firstParams); // face slider values, kept across avatars
+  // Open state of a face group the visitor closed or opened. An untouched group
+  // keeps the default below, so a later avatar or level does not reopen it.
+  const morphGroupOpen = new Map();
   let talking = false;
   let talkStart = 0;
   let face = null; // the Expression picker's FaceExpression on the current avatar
@@ -189,7 +192,13 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       const details = document.createElement('details');
       details.className = 'morph-group';
       // Visemes open; the 52 ARKit shapes too where there is room for them.
-      details.open = group.key === 'visemes' || (group.key === 'arkit' && wide.matches);
+      // A group the visitor already closed or opened keeps that choice.
+      const fallback = group.key === 'visemes' || (group.key === 'arkit' && wide.matches);
+      details.open = morphGroupOpen.has(group.key) ? morphGroupOpen.get(group.key) : fallback;
+      // The toggle from setting `open` above is not a visitor choice. Listen after it.
+      details.addEventListener('toggle', () => {
+        morphGroupOpen.set(group.key, details.open);
+      });
       const summary = document.createElement('summary');
       summary.textContent = `${group.label} `;
       const count = document.createElement('span');
