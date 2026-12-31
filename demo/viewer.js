@@ -429,6 +429,17 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     holdProps(clip.name);
     animNote(current.record, set, current.skeleton, current.ownSkeleton);
     requestRender();
+    return action;
+  }
+
+  /** Restarts the clip. A paused clip keeps the frame on screen. */
+  async function restartClip() {
+    const held = anim.paused ? current?.animator?.current?.time : undefined;
+    const action = await playClip({ restart: true });
+    if (held !== undefined && action) {
+      action.time = held;
+      requestRender();
+    }
   }
 
   /** Pauses or resumes the clip, with the Pause button's state; `byUrl` marks an animTime freeze. */
@@ -952,12 +963,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   $('anim-loop').addEventListener('click', () => {
     anim.loop = !anim.loop;
     $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
-    playClip({ restart: true });
+    restartClip();
   });
   $('anim-inplace').addEventListener('click', () => {
     anim.inPlace = !anim.inPlace;
     $('anim-inplace').setAttribute('aria-pressed', String(anim.inPlace));
-    playClip({ restart: true });
+    restartClip();
   });
   $('anim-pause').addEventListener('click', () => {
     if (anim.paused) anim.startedByHand = true;

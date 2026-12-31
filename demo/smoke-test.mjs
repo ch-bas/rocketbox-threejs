@@ -948,6 +948,21 @@ try {
       await page.evaluate(() => window.rocketboxDemo.current().lod) === 'low' &&
       pose.clip === 'walk' && pose.time === 0.25 && await page.locator('#anim-pause').getAttribute('aria-pressed') === 'true' &&
       await page.inputValue('#lighting') === 'dusk' && await page.inputValue('#m-AK_25_JawOpen') === '0.4');
+    // Paused, Loop and In place restart the clip. The frozen frame has to stay.
+    await page.locator('#anim-loop').click();
+    await page.waitForFunction(() => window.rocketboxDemo.animation()?.time === 0.25, null, { timeout: 5000 }).catch(() => {});
+    const afterLoop = await page.evaluate(() => window.rocketboxDemo.animation());
+    check('paused, pressing Loop keeps the frame and the clip time',
+      afterLoop?.time === 0.25 && await page.locator('#anim-pause').getAttribute('aria-pressed') === 'true', JSON.stringify(afterLoop));
+    await page.locator('#anim-inplace').click();
+    await page.waitForFunction(() => window.rocketboxDemo.animation()?.time === 0.25, null, { timeout: 5000 }).catch(() => {});
+    const afterInPlace = await page.evaluate(() => window.rocketboxDemo.animation());
+    check('paused, pressing In place keeps the frame and the clip time',
+      afterInPlace?.time === 0.25 && await page.locator('#anim-pause').getAttribute('aria-pressed') === 'true', JSON.stringify(afterInPlace));
+    // Put Loop and In place back, still paused, so the checks after this see the same switches.
+    await page.locator('#anim-loop').click();
+    await page.locator('#anim-inplace').click();
+    await page.waitForFunction(() => window.rocketboxDemo.animation()?.time === 0.25, null, { timeout: 5000 }).catch(() => {});
     await page.locator('#anim-pause').click();
     await page.locator('#anim-inplace').click();
     await page.evaluate(() => Object.defineProperty(window.navigator, 'clipboard', { value: undefined }));
