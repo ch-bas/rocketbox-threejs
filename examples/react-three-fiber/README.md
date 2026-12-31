@@ -1,6 +1,6 @@
 # React Three Fiber
 
-A minimal [React Three Fiber](https://r3f.docs.pmnd.rs/) project: two avatar files loaded once with the library's `loadAvatar` inside a `useEffect`, three people cloned from them, each playing a clip through an `AvatarAnimator` updated in `useFrame`, face shapes set from React state (two sliders), a blink, and a checkbox that unmounts everything to show the clean-up.
+The [React Three Fiber](https://r3f.docs.pmnd.rs/) example loads two avatar files with `useAvatar` and plays a clip on each of three people with `useAvatarAnimator`. The sliders change face shapes, the people blink, and the checkbox unmounts them to show the cleanup.
 
 ![Screenshot](screenshot.jpg)
 
@@ -14,7 +14,7 @@ npm install
 npm run dev                # or: npm run build && npm run preview
 ```
 
-`npm install` takes `rocketbox-threejs` from npm, at the version pinned in `package.json`, as your own app would (`npm install rocketbox-threejs three`). Nothing has to be built at the repository root.
+`npm install` takes `rocketbox-threejs` from npm, at the version pinned in `package.json`, as your own app would (`npm install rocketbox-threejs three`). The pinned package predates the hooks, so Vite takes the `rocketbox-threejs/r3f` entry from `../../src/lib/r3f.ts` in both modes. Keep the example inside the checkout. Nothing has to be built at the repository root.
 
 The avatars are not in git. To skip the download, add `?base=https://ch-bas.github.io/rocketbox-threejs/` to the page URL, which loads them from the [demo site](https://ch-bas.github.io/rocketbox-threejs/). A build's `out/` folder or an unzipped [release zip](https://github.com/ch-bas/rocketbox-threejs/releases) also works: copy `Female_Adult_01.mid.glb` and `Male_Adult_01.mid.glb` into `public/avatars/`.
 
@@ -28,46 +28,37 @@ When you work on the loader (`src/`), run the example on its source instead of t
 npm run dev:source         # or: npm run build:source
 ```
 
-That is Vite's `--mode source`: `vite.config.js` then points `rocketbox-threejs` at `../../src/lib/index.ts`, so a change in `src/lib/` shows at once, with no `npm run build:lib` and no install at the repository root. `resolve.dedupe: ['three']` makes the loader's source use this project's copy of three.js. The project's site (the Pages workflow) builds the examples this way.
+That is Vite's `--mode source`: `vite.config.js` then points `rocketbox-threejs` at `../../src/lib/index.ts`, so a change in `src/lib/` shows at once, with no `npm run build:lib` and no install at the repository root. `resolve.dedupe: ['three', 'react', '@react-three/fiber']` makes the loader's source use this project's copy of three.js. The project's site (the Pages workflow) builds the examples this way.
 
 ## The pattern
 
-- **Load once, clone per instance.** `useAvatarTemplate(id)` loads a file and keeps the `Avatar` as a template that is never shown. Each `<Person>` makes its own `template.clone()`: own bones and face weights, shared geometry and textures.
-- **Create and dispose in the same effect.** The clone is made in a `useEffect` whose cleanup disposes it, not in `useMemo`, so React's StrictMode (which runs effects twice in development) never leaves a disposed copy on screen.
-- **`dispose={null}` on the `<primitive>`.** The `Avatar` frees its own resources, reference counted across clones; React Three Fiber must not.
-- **One `AvatarAnimator` per person, updated in `useFrame`.** Each clone has its own bones, so each gets its own animator, made in an effect and disposed in its cleanup. `loadClipSet` shares one download and one set between every caller of a URL: three people, two files (one per skeleton).
-- **State for settings, `useFrame` for motion.** Slider values go through React state into `setMorph`; per-frame changes (the clip, the blink) do not.
-
-Unchecking "Show the people" drops the renderer's geometry count to 0, and checking it again brings back the same counts, with the clips playing (checked headless through `renderer.info.memory`).
+- **Load once, clone per person.** `useAvatar(url)` suspends while Fiber loads each file. An error boundary per file lets the other people stay visible if one file fails.
+- **Mount and dispose together.** Each mount gets its own bones and face weights. Pass `dispose={null}` to the primitive so only the hook disposes the copy. Unmounting the last person using a file frees its GPU resources and leaves the cached images reusable.
+- **One animator per person.** `useAvatarAnimator(avatar)` updates the mixer each frame. `loadClipSet` shares a download between all callers for one skeleton. The blink uses a separate `useFrame`.
 
 ## Playing a clip
 
-In `src/App.jsx`, each `<Person>` does this with its own copy of the avatar (shortened here: the example also stops a load that is still running when the person unmounts):
+Both hooks return `null` until their layout effects run. Call them before any early return. Each person cancels its own request for clips on cleanup.
 
 ```jsx
-const animator = useRef(null);
+const avatar = useAvatar(url);
+const animator = useAvatarAnimator(avatar);
 
 useEffect(() => {
-  if (!avatar) return;
-  const made = new AvatarAnimator(avatar);
-  animator.current = made;
-  let alive = true;
-  // The set of the avatar's skeleton, from animations/ beside the avatars.
-  loadClipSet(clipSetUrl(clipSkeletonFor(avatar) ?? 'female', ANIM_BASE)).then((clips) => {
-    const found = clips.clipFor(clip, avatar); // 'idle', 'wave', … fitted to this body
-    if (alive && found) made.play(found);
+  if (!avatar || !animator) return;
+  const abort = new AbortController();
+  const url = clipSetUrl(clipSkeletonFor(avatar) ?? 'female', ANIM_BASE);
+  loadClipSet(url, { signal: abort.signal }).then((clips) => {
+    const found = clips.clipFor(clip, avatar);
+    if (!abort.signal.aborted && found) animator.play(found);
+  }).catch((error) => {
+    if (!abort.signal.aborted) console.error(error);
   });
-  return () => {
-    alive = false;
-    made.dispose();
-    animator.current = null;
-  };
-}, [avatar, clip]);
-
-useFrame((_, delta) => animator.current?.update(delta));
+  return () => abort.abort();
+}, [avatar, animator, clip]);
 ```
 
-`useFrame` hands over the seconds since the last frame, which is what `update` takes. To play one clip and go back to another, `made.play(wave, { then: idle })`.
+To play one clip and go back to another, use `animator.play(wave, { then: idle })`.
 
 ## With drei's `useGLTF` instead
 

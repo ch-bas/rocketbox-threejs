@@ -40,6 +40,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./r3f": {
+      "types": "./dist/r3f.d.ts",
+      "default": "./dist/r3f.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -55,17 +59,29 @@
     "prepack": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build"
   },
   "peerDependencies": {
+    "@react-three/fiber": "^9.0.0",
     "@types/three": ">=0.160.0",
+    "react": "^19.0.0",
     "three": ">=0.160.0"
   },
   "peerDependenciesMeta": {
+    "@react-three/fiber": {
+      "optional": true
+    },
     "@types/three": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@react-three/test-renderer": "9.1.1",
+    "@types/react": "19.3.4",
     "@types/three": "0.188.0",
     "@vitest/coverage-v8": "5.1.2",
+    "react": "19.3.1",
     "three": "0.188.0",
     "three-min": "npm:three@0.160.0",
     "typescript": "7.0.2",

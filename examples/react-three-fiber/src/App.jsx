@@ -1,6 +1,7 @@
 import { Canvas, extend, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, useState } from 'react';
-import { AvatarAnimator, avatarUrl, clipSetUrl, clipSkeletonFor, loadAvatar, loadClipSet } from 'rocketbox-threejs';
+import { Component, Suspense, useEffect, useRef, useState } from 'react';
+import { avatarUrl, clipSetUrl, clipSkeletonFor, loadClipSet } from 'rocketbox-threejs';
+import { useAvatar, useAvatarAnimator } from 'rocketbox-threejs/r3f';
 import { NeutralToneMapping } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
@@ -22,64 +23,37 @@ const AVATAR_BASE = BASE_PARAM ?? import.meta.env.VITE_AVATAR_BASE ?? './avatars
 // The clip sets are in animations/ beside the avatars, as in a release.
 const ANIM_BASE = animationsBase(AVATAR_BASE, location.href);
 
-/**
- * Loads one avatar file and keeps it as a template: it is never shown, only
- * cloned. Disposed when the component using the hook unmounts (or the id
- * changes). Clones share its GPU data, which is freed when the last user,
- * template or clone, is disposed, so the order does not matter.
- */
-function useAvatarTemplate(id) {
-  const [template, setTemplate] = useState(null);
-  const [failedUrl, setFailedUrl] = useState(null);
-  useEffect(() => {
-    // Aborted on unmount or a new id: the download stops, and loadAvatar
-    // frees whatever arrives after the abort.
-    const abort = new AbortController();
-    let loaded = null;
-    loadAvatar({ id, lod: 'mid', baseUrl: AVATAR_BASE }, { signal: abort.signal })
-      .then((avatar) => {
-        if (abort.signal.aborted) return avatar.dispose(); // finished just as it was cancelled
-        // The alpha-blended hair and lashes are already set up by loadAvatar
-        // (its `hair` option, on by default); every clone shares them.
-        loaded = avatar;
-        setTemplate(avatar);
-      })
-      .catch((error) => {
-        if (abort.signal.aborted) return; // cancelled, not failed
-        console.error(`Could not load ${id}:`, error);
-        setFailedUrl(avatarUrl({ id, lod: 'mid', baseUrl: AVATAR_BASE }));
-      });
-    return () => {
-      abort.abort();
-      loaded?.dispose();
-      setTemplate(null);
-      setFailedUrl(null);
-    };
-  }, [id]);
-  return { template, failedUrl };
+const FEMALE = avatarUrl({ id: 'Female_Adult_01', lod: 'mid', baseUrl: AVATAR_BASE });
+const MALE = avatarUrl({ id: 'Male_Adult_01', lod: 'mid', baseUrl: AVATAR_BASE });
+
+// A missing file should not hide the people loaded from the other file.
+class AvatarBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    console.error(error);
+    this.props.onStatus('failed');
+  }
+
+  render() {
+    return this.state.failed ? null : <Suspense fallback={null}>{this.props.children}</Suspense>;
+  }
 }
 
-/** One copy of a template: its own bones and face weights, shared GPU data. */
-function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
-  const [avatar, setAvatar] = useState(null);
-  const animator = useRef(null);
-
-  // Clone in an effect, not in useMemo: StrictMode runs effects twice, and the
-  // cleanup must dispose exactly the copy that effect made.
+function Person({ url, onStatus, position, clip, smile, jawOpen, blinkOffset }) {
+  const avatar = useAvatar(url);
+  const animator = useAvatarAnimator(avatar);
   useEffect(() => {
-    const copy = template.clone();
-    setAvatar(copy);
-    return () => copy.dispose();
-  }, [template]);
+    if (avatar) onStatus('ready');
+  }, [avatar, onStatus]);
 
-  // One animator per copy: every clone has its own bones. loadClipSet shares
-  // the download and the set between all callers of one URL, so the three
-  // people load two files, one per skeleton. Without the clip file the person
-  // stands in the rest pose.
+  // The hook advances the mixer. The clip request belongs to this effect.
   useEffect(() => {
-    if (!avatar) return;
-    const made = new AvatarAnimator(avatar);
-    animator.current = made;
+    if (!avatar || !animator) return;
     const abort = new AbortController();
     const url = clipSetUrl(clipSkeletonFor(avatar) ?? 'female', ANIM_BASE);
     loadClipSet(url, { signal: abort.signal })
@@ -87,18 +61,14 @@ function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
         if (abort.signal.aborted) return; // arrived just as the person went
         const found = clips.clipFor(clip, avatar) ?? clips.clipFor('idle', avatar);
         // Started at different times, so two people on one clip do not move as one.
-        if (found) made.play(found).time = blinkOffset % found.duration;
+        if (found) animator.play(found).time = blinkOffset % found.duration;
       })
       .catch((error) => {
         if (abort.signal.aborted) return; // cancelled, not failed
         console.error('Could not load the clips from %s, so the people stand still:', url, error);
       });
-    return () => {
-      abort.abort();
-      made.dispose();
-      animator.current = null;
-    };
-  }, [avatar, clip, blinkOffset]);
+    return () => abort.abort();
+  }, [avatar, animator, clip, blinkOffset]);
 
   // Face shapes from React state.
   useEffect(() => {
@@ -108,10 +78,9 @@ function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
     avatar.setMorph('AK_25_JawOpen', jawOpen);
   }, [avatar, smile, jawOpen]);
 
-  // Per-frame motion (the clip and a blink) goes through useFrame, not state.
-  useFrame(({ clock }, delta) => {
+  // The blink also runs each frame.
+  useFrame(({ clock }) => {
     if (!avatar) return;
-    animator.current?.update(delta);
     const phase = (clock.elapsedTime + blinkOffset) % 4;
     const blink = phase < 0.15 ? Math.sin((phase / 0.15) * Math.PI) : 0;
     avatar.setMorph('AK_09_EyeBlinkLeft', blink);
@@ -124,16 +93,16 @@ function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
 }
 
 function People({ smile, jawOpen, onLoadFailures, onLoadingChange }) {
-  const { template: female, failedUrl: femaleFailedUrl } = useAvatarTemplate('Female_Adult_01');
-  const { template: male, failedUrl: maleFailedUrl } = useAvatarTemplate('Male_Adult_01');
+  const [female, setFemale] = useState('loading');
+  const [male, setMale] = useState('loading');
   useEffect(() => {
-    if (female && male) document.body.dataset.ready = 'true';
-  }, [female, male]);
-  // The panel lives outside the Canvas, so report failures and loading up to App.
-  useEffect(() => {
-    onLoadFailures([femaleFailedUrl, maleFailedUrl].filter(Boolean));
-  }, [femaleFailedUrl, maleFailedUrl, onLoadFailures]);
-  const loading = !(female && male) && !femaleFailedUrl && !maleFailedUrl;
+    if (female === 'ready' && male === 'ready') document.body.dataset.ready = 'true';
+    const failed = [];
+    if (female === 'failed') failed.push(FEMALE);
+    if (male === 'failed') failed.push(MALE);
+    onLoadFailures(failed);
+  }, [female, male, onLoadFailures]);
+  const loading = female === 'loading' || male === 'loading';
   useEffect(() => {
     onLoadingChange(loading);
   }, [loading, onLoadingChange]);
@@ -141,9 +110,13 @@ function People({ smile, jawOpen, onLoadFailures, onLoadingChange }) {
   useEffect(() => () => onLoadingChange(false), [onLoadingChange]);
   return (
     <>
-      {female && <Person template={female} position={[-0.85, 0, -0.3]} clip="idle" smile={smile} jawOpen={jawOpen} blinkOffset={0} />}
-      {male && <Person template={male} position={[0, 0, 0]} clip="idle_look_around" smile={smile} jawOpen={jawOpen} blinkOffset={1.3} />}
-      {female && <Person template={female} position={[0.85, 0, -0.3]} clip="wave" smile={smile} jawOpen={jawOpen} blinkOffset={2.1} />}
+      <AvatarBoundary onStatus={setFemale}>
+        <Person url={FEMALE} onStatus={setFemale} position={[-0.85, 0, -0.3]} clip="idle" smile={smile} jawOpen={jawOpen} blinkOffset={0} />
+        <Person url={FEMALE} onStatus={setFemale} position={[0.85, 0, -0.3]} clip="wave" smile={smile} jawOpen={jawOpen} blinkOffset={2.1} />
+      </AvatarBoundary>
+      <AvatarBoundary onStatus={setMale}>
+        <Person url={MALE} onStatus={setMale} position={[0, 0, 0]} clip="idle_look_around" smile={smile} jawOpen={jawOpen} blinkOffset={1.3} />
+      </AvatarBoundary>
     </>
   );
 }
@@ -217,7 +190,7 @@ export function App() {
         </label>
         <label>
           <input id="shown" type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show the people (unchecked:
-          everything is disposed)
+          the copies are disposed)
         </label>
         {/* Always mounted, so a screen reader hears the text arrive; below the controls, so they do not move when it goes. */}
         <p className="status" role="status">

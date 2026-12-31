@@ -51,6 +51,10 @@ dist/names.d.ts
 dist/names.d.ts.map
 dist/names.js
 dist/names.js.map
+dist/r3f.d.ts
+dist/r3f.d.ts.map
+dist/r3f.js
+dist/r3f.js.map
 dist/skin-bounds.d.ts
 dist/skin-bounds.d.ts.map
 dist/skin-bounds.js
@@ -71,6 +75,7 @@ lib/hands.ts
 lib/index.ts
 lib/lod.ts
 lib/names.ts
+lib/r3f.ts
 lib/skin-bounds.ts
 lib/tracks.ts
 package.json
