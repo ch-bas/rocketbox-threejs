@@ -163,7 +163,26 @@ function poseOf(clip: AnimationClip, which: 'start' | 'end', caller: string): Ro
  * the seat is not where the clip puts the hips. An in-place clip ends where
  * it starts. Throws for a clip that does not know where its pelvis ends.
  */
+function checkPlacement(placement: AvatarPlacement, fn: string): void {
+  const pos = placement?.position as Partial<Vector3> | undefined;
+  if (
+    !pos ||
+    typeof pos.x !== 'number' ||
+    typeof pos.y !== 'number' ||
+    typeof pos.z !== 'number' ||
+    !Number.isFinite(pos.x) ||
+    !Number.isFinite(pos.y) ||
+    !Number.isFinite(pos.z)
+  ) {
+    throw new TypeError(`${fn}: placement.position must be a Vector3 with finite x, y, z numbers`);
+  }
+  if (typeof placement.yaw !== 'number' || !Number.isFinite(placement.yaw)) {
+    throw new TypeError(`${fn}: placement.yaw must be a finite number`);
+  }
+}
+
 export function startForEnd(clip: AnimationClip, target: AvatarPlacement): AvatarPlacement {
+  checkPlacement(target, 'startForEnd');
   const end = poseOf(clip, 'end', 'startForEnd');
   const yaw = wrapAngle(target.yaw - end.yaw);
   const [x, z] = turned(end.position[0], end.position[2], yaw);
@@ -182,6 +201,7 @@ export function startForEnd(clip: AnimationClip, target: AvatarPlacement): Avata
  * not know where its pelvis is.
  */
 export function placementAfter(done: AnimationClip, placement: AvatarPlacement, next: AnimationClip): AvatarPlacement {
+  checkPlacement(placement, 'placementAfter');
   const end = poseOf(done, 'end', 'placementAfter');
   const from = poseOf(next, 'start', 'placementAfter');
   const yaw = wrapAngle(placement.yaw + end.yaw - from.yaw);
