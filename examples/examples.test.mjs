@@ -1075,3 +1075,20 @@ test('fetch-avatars: the failure lines say what went wrong', async () => {
   }
 });
 
+test('the README, the wiki and the npm README name all six examples', () => {
+  const phrases = {
+    'plain-html': 'single HTML file',
+    'cdn-library': 'from a CDN',
+    'face-tracking': 'face tracking',
+    'vite-library': 'Vite',
+    'react-three-fiber': 'React Three Fiber',
+    'react-avatar-table': 'avatar table',
+  };
+  assert.deepEqual(Object.keys(phrases).sort(), [...PLAIN_EXAMPLES, ...VITE_EXAMPLES].sort());
+  for (const page of ['README.md', 'docs/wiki/Home.md', 'docs/wiki/Getting-started.md', 'src/README.md']) {
+    const text = read('..', ...page.split('/'));
+    for (const [name, phrase] of Object.entries(phrases)) {
+      assert.ok(text.includes(phrase), `${page} does not name the ${name} example ("${phrase}")`);
+    }
+  }
+});

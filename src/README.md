@@ -74,7 +74,7 @@ avatar.dispose(); // last user: geometries, materials and textures are freed
 
 - [Guide and quick start](https://github.com/ch-bas/rocketbox-threejs#readme): detail levels, bones, copies, the avatar list.
 - [API reference](https://github.com/ch-bas/rocketbox-threejs/blob/main/docs/api.md)
-- [Examples](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples): plain HTML, Vite, React Three Fiber, MediaPipe face tracking and an avatar table. They also run [on the demo site](https://ch-bas.github.io/rocketbox-threejs/#examples).
+- [Examples](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples): a single HTML file, the loader from a CDN, Vite, React Three Fiber, MediaPipe face tracking and an avatar table. They also run [on the demo site](https://ch-bas.github.io/rocketbox-threejs/#examples).
 - [Changelog](https://github.com/ch-bas/rocketbox-threejs/blob/main/CHANGELOG.md)
 - [Wiki](https://github.com/ch-bas/rocketbox-threejs/wiki)
 

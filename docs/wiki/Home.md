@@ -34,7 +34,7 @@ Phases 1, 2 and 3 are done: all 115 avatars convert, 0 fail, in four levels (`hi
 | If you want to… | Read |
 | --- | --- |
 | Put an avatar in a scene | [[Getting started]] |
-| Start from working code: plain HTML, Vite, React Three Fiber, face tracking | [examples/](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples) |
+| Start from working code: a single HTML file, the loader from a CDN, Vite, React Three Fiber, face tracking, an avatar table | [examples/](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples) |
 | See which avatars exist and how they are named | [[The avatar library]] |
 | Pick between `high`, `mid`, `low` and `full` | [[Levels of detail and file sizes]] |
 | Drive the face: expressions, lip sync, face tracking | [Face shapes](Face-shapes) |

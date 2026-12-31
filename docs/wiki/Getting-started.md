@@ -199,6 +199,6 @@ Things to know:
 
 ## Next
 
-- The [examples](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples) to copy from: a single HTML file with no build step, the loader with Vite (a crowd of 20 with two levels), React Three Fiber, and MediaPipe face tracking.
+- The [examples](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples) to copy from: a single HTML file with no build step, the loader from a CDN through an import map, the loader with Vite (a crowd of 20 with two levels), React Three Fiber, MediaPipe face tracking, and an avatar table built with FrontFamily next to a three.js viewer.
 - [[Materials and rendering tips]] before you ship.
 - The [live demo](https://ch-bas.github.io/rocketbox-threejs/) shows the loader in a gallery and a viewer; the [demo source](https://github.com/ch-bas/rocketbox-threejs/tree/main/demo) runs locally with `npm run demo`.
