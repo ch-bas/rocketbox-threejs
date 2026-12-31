@@ -57,19 +57,34 @@ export async function strictBuild(inline = {}) {
   return { warnings, broken: warnings.filter(breaksTheBuild), advisory: warnings.filter((w) => !breaksTheBuild(w)) };
 }
 
-/** `--base <path>` or `--base=<path>` (as `vite build --base`), nothing else. */
+/** `--base <path>` or `--base=<path>` (as `vite build --base`), or `--help`/`-h`. */
 export function parseArgs(argv) {
-  const args = { base: null };
+  const args = { base: null, help: false };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--base' && argv[i + 1] !== undefined) args.base = argv[++i];
-    else if (argv[i].startsWith('--base=')) args.base = argv[i].slice('--base='.length);
-    else throw new Error(`unknown argument ${argv[i]}`);
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') args.help = true;
+    else if (arg === '--base') {
+      if (argv[i + 1] === undefined) throw new Error('missing value for --base (expected --base <path>)');
+      args.base = argv[++i];
+    } else if (arg.startsWith('--base=')) args.base = arg.slice('--base='.length);
+    else throw new Error(`unknown argument ${arg}`);
   }
   return args;
 }
 
 async function main() {
-  const { base } = parseArgs(process.argv.slice(2));
+  let parsed;
+  try {
+    parsed = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`${err.message}\nUsage: node demo/build.mjs [--base <path>] [--help]`);
+    process.exit(1);
+  }
+  if (parsed.help) {
+    console.log('Usage: node demo/build.mjs [--base <path>] [--help]\n\nOptions:\n  --base <path>  Public base path passed to Vite (default: Vite config)\n  -h, --help     Show this help message and exit');
+    return;
+  }
+  const { base } = parsed;
   const { broken, advisory } = await strictBuild({
     root: HERE,
     configFile: join(HERE, 'vite.config.js'),
