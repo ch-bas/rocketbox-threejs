@@ -105,6 +105,17 @@ export class FaceExpression {
   };
 
   constructor(avatar: Avatar) {
+    if (
+      !avatar ||
+      typeof avatar !== 'object' ||
+      typeof avatar.morphs?.has !== 'function' ||
+      typeof avatar.getMorph !== 'function' ||
+      typeof avatar.setMorph !== 'function'
+    ) {
+      throw new TypeError(
+        'new FaceExpression(avatar): expected an Avatar (pass `avatar`, not `avatar.scene`)',
+      );
+    }
     this.avatar = avatar;
   }
 
