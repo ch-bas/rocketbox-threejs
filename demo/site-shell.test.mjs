@@ -132,6 +132,16 @@ test('each example has an h2 and links named after it', () => {
   assert.doesNotMatch(html, /<h3[\s>]/);
 });
 
+test('the gallery intro example count matches the Examples page', () => {
+  const html = read('index.html');
+  const cards = html.split('<li class="example">').slice(1);
+  const intro = html.match(/<a\b[^>]*\bid="examples-intro-link"[^>]*>([\s\S]*?)<\/a>/);
+  assert.ok(intro, 'no #examples-intro-link');
+  const count = intro[1].match(/\b(\d+)\b/);
+  assert.ok(count, 'no example count in #examples-intro-link');
+  assert.equal(Number(count[1]), cards.length);
+});
+
 test('sliders are at least 24 px tall for a coarse pointer', () => {
   const block = read('style.css').match(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/);
   assert.ok(block, 'no (pointer: coarse) block');
