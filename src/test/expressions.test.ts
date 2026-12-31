@@ -307,4 +307,16 @@ describe('FaceExpression', () => {
     expect(mapKeys).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
+
+  it('throws TypeError when constructed with a non-Avatar such as a scene or undefined', () => {
+    expect(() => new FaceExpression({} as unknown as ConstructorParameters<typeof FaceExpression>[0])).toThrow(
+      TypeError,
+    );
+    expect(() => new FaceExpression(undefined as unknown as ConstructorParameters<typeof FaceExpression>[0])).toThrow(
+      TypeError,
+    );
+    expect(
+      () => new FaceExpression({ isObject3D: true } as unknown as ConstructorParameters<typeof FaceExpression>[0]),
+    ).toThrow(TypeError);
+  });
 });
