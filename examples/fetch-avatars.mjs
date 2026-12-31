@@ -11,6 +11,7 @@
 //   node examples/fetch-avatars.mjs face-tracking
 //   node examples/fetch-avatars.mjs vite-library
 //   node examples/fetch-avatars.mjs react-three-fiber
+//   node examples/fetch-avatars.mjs nextjs
 //   node examples/fetch-avatars.mjs react-avatar-table
 //
 // Options:
@@ -41,6 +42,7 @@ Examples:
   face-tracking        Male_Adult_01.mid.glb into examples/face-tracking/avatars/
   vite-library         Male_Adult_01 mid and low, and the male clip set, into examples/vite-library/public/avatars/
   react-three-fiber    Female_Adult_01 and Male_Adult_01 mid and both clip sets into examples/react-three-fiber/public/avatars/
+  nextjs               Female_Adult_01 mid and the female clip set into examples/nextjs/public/avatars/
   react-avatar-table   index.json, every mid file, its thumbnail and the clip sets into out/
                        (233 files, about 136 MB; an out/ that holds a build is left as it is)
 
@@ -64,6 +66,10 @@ export const EXAMPLES = {
   'react-three-fiber': {
     dir: 'examples/react-three-fiber/public/avatars',
     files: ['Female_Adult_01.mid.glb', 'Male_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb', 'animations/rocketbox-anims-male.glb'],
+  },
+  nextjs: {
+    dir: 'examples/nextjs/public/avatars',
+    files: ['Female_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb'],
   },
   'react-avatar-table': { dir: 'out', fromIndex: true },
 };

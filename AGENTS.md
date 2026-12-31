@@ -7,7 +7,7 @@ Short rules for automated coding tools that work on this repository. [CONTRIBUTI
 - `src/`: the `rocketbox-threejs` loader, the npm package. TypeScript, strict.
 - `demo/`: the gallery and viewer on GitHub Pages. Plain JavaScript, built with Vite.
 - `pipeline/`: the conversion from the Rocketbox sources to glTF. It needs Blender and several GB of downloads.
-- `examples/`: six stand-alone examples. Three are Vite projects, each with its own `package.json` and lockfile (`vite-library`, `react-three-fiber`, `react-avatar-table`); three are plain pages that load three.js through an import map (`plain-html`, `cdn-library`, `face-tracking`).
+- `examples/`: seven stand-alone examples. Three are Vite projects (`vite-library`, `react-three-fiber`, `react-avatar-table`) and one is a Next.js project (`nextjs`), each with its own `package.json` and lockfile; three are plain pages that load three.js through an import map (`plain-html`, `cdn-library`, `face-tracking`).
 - `scripts/`: the checks CI runs and the release tooling.
 - `docs/`: the API reference (`docs/api.md`) and the wiki pages.
 

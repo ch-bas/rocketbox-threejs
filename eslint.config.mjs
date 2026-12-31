@@ -13,7 +13,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/', '**/dist/', 'out/', 'cache/', 'coverage/'],
+    ignores: ['**/node_modules/', '**/dist/', '**/.next/', 'out/', 'examples/nextjs/out/', 'cache/', 'coverage/'],
   },
   {
     files: ['src/**/*.ts'],

@@ -38,6 +38,7 @@ Phases 1, 2 and 3 are done: all 115 avatars convert, 0 fail, in four levels (`hi
 | See which avatars exist and how they are named | [[The avatar library]] |
 | Pick between `high`, `mid`, `low` and `full` | [[Levels of detail and file sizes]] |
 | Drive the face: expressions, lip sync, face tracking | [Face shapes](Face-shapes) |
+| Use the avatars in a Next.js app | [Next.js](Nextjs) |
 | Play the shared clips, or your own, on the Biped skeleton | [[Rig and animation]] |
 | Understand what the pipeline does to the FBX files | [[How the conversion works]] |
 | Fix hair sorting, colours, shadows, crowd performance | [[Materials and rendering tips]] |

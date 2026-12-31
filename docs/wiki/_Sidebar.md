@@ -8,6 +8,7 @@
 - [Face shapes](Face-shapes)
 - [[Rig and animation]]
 - [[Materials and rendering tips]]
+- [Next.js](Nextjs)
 
 **The pipeline**
 

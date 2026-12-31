@@ -114,6 +114,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -209,6 +210,7 @@ jobs:
       # copies; the Vite ones are built with VITE_AVATAR_BASE.
       # Their package.json names the published rocketbox-threejs; --mode source
       # (their vite.config.js) builds them on this commit's src/lib/ instead.
+      # The Next.js one is a static export: its pages need to know their path.
       - name: Build the examples
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
@@ -227,6 +229,13 @@ jobs:
             mkdir -p "dist/examples/$name"
             cp -R "examples/$name/dist/." "dist/examples/$name/"
           done
+          (
+            cd examples/nextjs
+            npm ci --no-audit --no-fund
+            NEXT_PUBLIC_AVATAR_BASE="$BASE_PATH/" SITE_BASE_PATH="$BASE_PATH/examples/nextjs" npm run build:source
+          )
+          mkdir -p dist/examples/nextjs
+          cp -R examples/nextjs/out/. dist/examples/nextjs/
           # The avatar table lists the avatars from the release manifest,
           # index.json, next to the .glb files: keep only the deployed levels.
           jq -c --arg levels "$DEMO_LEVELS" '
