@@ -357,6 +357,20 @@ describe('AvatarAnimator.play', () => {
     expect(idle.getEffectiveWeight()).toBe(1);
   });
 
+  it('fades toward the new clip while a negative delta plays both clips in reverse', async () => {
+    const animator = new AvatarAnimator(await loadFixture());
+    const walk = animator.play(walkClip(), { fade: 0 });
+    animator.update(0.5);
+    const idle = animator.play(idleClip(), { fade: 0.4 });
+    animator.update(-0.2);
+    expect(walk.time).toBeCloseTo(0.3);
+    expect(walk.getEffectiveWeight()).toBeCloseTo(0.5);
+    expect(idle.getEffectiveWeight()).toBeCloseTo(0.5);
+    animator.update(-0.2);
+    expect(walk.isScheduled()).toBe(false);
+    expect(idle.getEffectiveWeight()).toBe(1);
+  });
+
   it('replaying the current clip is a no-op unless restarted', async () => {
     const animator = new AvatarAnimator(await loadFixture());
     const clip = walkClip();
