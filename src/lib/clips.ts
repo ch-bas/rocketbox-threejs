@@ -153,6 +153,44 @@ function poseOf(clip: AnimationClip, which: 'start' | 'end', caller: string): Ro
   throw new Error(`rocketbox-threejs: ${caller}: "${clip.name}" does not say where the pelvis is (${why}).`);
 }
 
+function describePlacementValue(value: unknown): string {
+  if (Array.isArray(value)) return 'an array (pass a Vector3)';
+  if (typeof value === 'string') return `the string "${value}"`;
+  if (typeof value === 'number') return String(value);
+  return value === null ? 'null' : typeof value;
+}
+
+function checkPlacement(placement: AvatarPlacement, caller: string): void {
+  if (placement === null || typeof placement !== 'object' || Array.isArray(placement)) {
+    throw new TypeError(
+      `rocketbox-threejs: ${caller} expected an AvatarPlacement { position, yaw }, got ${describePlacementValue(placement)}.`,
+    );
+  }
+  const pos = (placement as { position?: unknown }).position as
+    { x?: unknown; y?: unknown; z?: unknown } | null | undefined;
+  if (
+    pos === null ||
+    typeof pos !== 'object' ||
+    Array.isArray(pos) ||
+    !Number.isFinite(pos.x) ||
+    !Number.isFinite(pos.y) ||
+    !Number.isFinite(pos.z)
+  ) {
+    const got = Array.isArray(pos)
+      ? 'an array (pass a Vector3)'
+      : pos === null || typeof pos !== 'object'
+        ? describePlacementValue(pos)
+        : `position with non-finite coordinates (${String(pos.x)}, ${String(pos.y)}, ${String(pos.z)})`;
+    throw new TypeError(`rocketbox-threejs: ${caller} expected placement.position with finite x, y, z, got ${got}.`);
+  }
+  const yaw = (placement as { yaw?: unknown }).yaw;
+  if (typeof yaw !== 'number' || !Number.isFinite(yaw)) {
+    throw new TypeError(
+      `rocketbox-threejs: ${caller} expected a finite number for placement.yaw, got ${describePlacementValue(yaw)}.`,
+    );
+  }
+}
+
 /**
  * Where to stand an avatar, and facing which way, so that playing `clip`
  * (not in place) ends with its pelvis at `target.position` and the avatar
@@ -161,9 +199,11 @@ function poseOf(clip: AnimationClip, which: 'start' | 'end', caller: string): Ro
  * travel is the body's own. The returned height is the target's less the
  * clip's pelvis height at the end; keep your floor's height instead when
  * the seat is not where the clip puts the hips. An in-place clip ends where
- * it starts. Throws for a clip that does not know where its pelvis ends.
+ * it starts. Throws for a clip that does not know where its pelvis ends, or a
+ * `TypeError` when `target` lacks a finite `position` (`Vector3`) or `yaw`.
  */
 export function startForEnd(clip: AnimationClip, target: AvatarPlacement): AvatarPlacement {
+  checkPlacement(target, 'startForEnd');
   const end = poseOf(clip, 'end', 'startForEnd');
   const yaw = wrapAngle(target.yaw - end.yaw);
   const [x, z] = turned(end.position[0], end.position[2], yaw);
@@ -179,9 +219,11 @@ export function startForEnd(clip: AnimationClip, target: AvatarPlacement): Avata
  * the travel and the turn are moved onto the object. Call it when you switch
  * clips: `sit_down_chair` to `sit_chair_idle` to `stand_up_chair`, or a turn
  * to a walk. The height stays the placement's. Throws when either clip does
- * not know where its pelvis is.
+ * not know where its pelvis is, or a `TypeError` when `placement` lacks a
+ * finite `position` (`Vector3`) or `yaw`.
  */
 export function placementAfter(done: AnimationClip, placement: AvatarPlacement, next: AnimationClip): AvatarPlacement {
+  checkPlacement(placement, 'placementAfter');
   const end = poseOf(done, 'end', 'placementAfter');
   const from = poseOf(next, 'start', 'placementAfter');
   const yaw = wrapAngle(placement.yaw + end.yaw - from.yaw);
