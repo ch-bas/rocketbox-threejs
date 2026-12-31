@@ -944,4 +944,20 @@ describe('where a clip leaves the pelvis', () => {
       expect(() => placementAfter(sit, place, idle)).toThrow(/its end pose is missing or malformed/);
     }
   });
+
+  it('throws TypeError when placement position is not a finite Vector3-like object or yaw is missing', () => {
+    const sit = sitSet('female').get('sit_down_chair')!;
+    const idle = sitSet('female').get('sit_chair_idle')!;
+    const bad = [
+      { position: [1, 0, 2], yaw: 0 },
+      { position: new Vector3(1, 0, 0) },
+      { position: new Vector3(Number.NaN, 0, 0), yaw: 0 },
+      { position: new Vector3(1, 0, 0), yaw: Number.POSITIVE_INFINITY },
+      { position: undefined, yaw: 0 },
+    ] as unknown as Array<Parameters<typeof startForEnd>[1]>;
+    for (const place of bad) {
+      expect(() => startForEnd(sit, place)).toThrow(TypeError);
+      expect(() => placementAfter(sit, place, idle)).toThrow(TypeError);
+    }
+  });
 });
