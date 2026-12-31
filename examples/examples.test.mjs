@@ -1,8 +1,8 @@
 // node --test examples/examples.test.mjs
 //
-// The three Vite examples must run from a fresh clone (`npm install && npm
+// The three Vite examples and the Next.js one must run from a fresh clone (`npm install && npm
 // run dev`, with rocketbox-threejs from npm), and must still build on the
-// repository's loader for the site (`--mode source`).
+// repository's loader for the site (`--mode source`, `build:source`).
 // Reads files and stages temporary copies of the plain examples.
 // No install or network access is required.
 
@@ -30,9 +30,11 @@ import { stagePlainExamples } from '../scripts/stage-plain-examples.mjs';
 
 const here = import.meta.dirname;
 const VITE_EXAMPLES = ['vite-library', 'react-three-fiber', 'react-avatar-table'];
+// The examples with a package.json: they take the loader from npm.
+const NPM_EXAMPLES = [...VITE_EXAMPLES, 'nextjs'];
 const read = (...parts) => readFileSync(join(here, ...parts), 'utf8');
 
-for (const name of VITE_EXAMPLES) {
+for (const name of NPM_EXAMPLES) {
   const pkg = JSON.parse(read(name, 'package.json'));
   const lock = JSON.parse(read(name, 'package-lock.json'));
   const wanted = pkg.dependencies['rocketbox-threejs'];
@@ -51,6 +53,10 @@ for (const name of VITE_EXAMPLES) {
     const folders = Object.keys(lock.packages).filter((key) => key !== '' && !key.startsWith('node_modules/'));
     assert.deepEqual(folders, [], 'the lockfile names folders outside node_modules');
   });
+}
+
+for (const name of VITE_EXAMPLES) {
+  const pkg = JSON.parse(read(name, 'package.json'));
 
   test(`${name}: source mode points rocketbox-threejs at src/lib/index.ts`, async () => {
     assert.equal(pkg.scripts['dev:source'], 'vite --mode source');
@@ -69,6 +75,7 @@ const README_VERSIONS = [
   ['vite', /\bVite (\d+\.\d+\.\d+)/g],
   ['react', /\bReact (\d+\.\d+\.\d+)/g],
   ['three', /\bthree\.js (\d+\.\d+\.\d+)/g],
+  ['next', /\bNext\.js (\d+\.\d+\.\d+)/g],
   ['@vitejs/plugin-react', /`@vitejs\/plugin-react` (\d+\.\d+\.\d+)/g],
 ];
 const readmeVersions = (...parts) => {
@@ -95,11 +102,11 @@ for (const name of VITE_EXAMPLES) {
   });
 }
 
-test('examples/README.md names the versions the Vite examples pin', () => {
+test('examples/README.md names the versions the Vite and Next.js examples pin', () => {
   const named = readmeVersions('README.md');
   assert.ok(named?.length > 0, 'no versions found in its Versions section');
   for (const [dependency, version] of named) {
-    for (const name of VITE_EXAMPLES) {
+    for (const name of NPM_EXAMPLES) {
       const wanted = pinned(name)[dependency];
       if (wanted !== undefined) assert.equal(version, wanted, `README.md names ${dependency} ${version}, ${name} pins ${wanted}`);
     }
@@ -109,7 +116,7 @@ test('examples/README.md names the versions the Vite examples pin', () => {
 // Dependabot cannot edit an import map in a page, so these are moved by hand.
 test('the import maps and the face-tracking smoke test load the three.js the Vite examples pin', () => {
   const wanted = pinned(VITE_EXAMPLES[0]).three;
-  for (const name of VITE_EXAMPLES) {
+  for (const name of NPM_EXAMPLES) {
     assert.equal(pinned(name).three, wanted, `edit examples/${name}/package.json: three.js differs from ${VITE_EXAMPLES[0]}`);
   }
   const named = readmeVersions('README.md').filter(([dependency]) => dependency === 'three');
@@ -153,9 +160,9 @@ test('Pages copies start at the site root; local copies and explicit overrides a
   const copied = workflow.match(/for name in ([a-z -]+); do\n\s+mkdir -p "dist\/examples\/\$name"\n\s+cp -R "examples\/\$name\/\." "dist\/examples\/\$name\/"/);
   assert.ok(copied, 'the loop that copies the plain examples was not found');
   assert.deepEqual(copied[1].split(' ').sort(), [...PLAIN_EXAMPLES].sort());
-  // Every example is either copied there or built by Vite: a folder in neither loop is not on the site.
+  // Every example is copied there or built, by Vite or by Next.js: any other folder is not on the site.
   const folders = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  assert.deepEqual(folders.sort(), [...PLAIN_EXAMPLES, ...VITE_EXAMPLES].sort());
+  assert.deepEqual(folders.sort(), [...PLAIN_EXAMPLES, ...NPM_EXAMPLES].sort());
   const root = mkdtempSync(join(tmpdir(), 'rocketbox-pages-'));
   try {
     for (const name of PLAIN_EXAMPLES) {
@@ -216,12 +223,12 @@ test('staging rejects a missing or duplicate default before writing either file'
   }
 });
 
-test('CI runs this file and builds every Vite example both ways', () => {
+test('CI runs this file and builds every example with a package.json both ways', () => {
   const ci = read('..', '.github', 'workflows', 'ci.yml');
   assert.match(ci, /node --test examples\/examples\.test\.mjs/);
   const matrix = ci.match(/example: \[([a-z, -]+)\]/);
   assert.ok(matrix, 'no matrix over the examples');
-  assert.deepEqual(matrix[1].split(', ').sort(), [...VITE_EXAMPLES].sort());
+  assert.deepEqual(matrix[1].split(', ').sort(), [...NPM_EXAMPLES].sort());
   assert.match(ci, /working-directory: examples\/\$\{\{ matrix\.example \}\}/);
   for (const command of ['npm ci --no-audit --no-fund', 'npm run build', 'npm run build:source']) {
     assert.match(ci, new RegExp(`run: ${command}\n`), `CI does not run "${command}"`);
@@ -259,10 +266,10 @@ test('CI runs the renderer smoke test on the vite-library build', () => {
   assert.match(ci, /cache-dependency-path: \|\n\s+examples\/\$\{\{ matrix\.example \}\}\/package-lock\.json\n\s+package-lock\.json\n/);
 });
 
-test('Dependabot watches the three examples and leaves the rocketbox-threejs pin alone', () => {
+test('Dependabot watches the examples with a package.json and leaves the rocketbox-threejs pin alone', () => {
   const dependabot = read('..', '.github', 'dependabot.yml');
   assert.doesNotMatch(dependabot, /file:\.\.\/\.\.\/src/);
-  for (const name of VITE_EXAMPLES) {
+  for (const name of NPM_EXAMPLES) {
     const entry = dependabot.split('- package-ecosystem:').find((block) => block.includes(`directory: /examples/${name}\n`));
     assert.ok(entry, `no entry for examples/${name}`);
     assert.match(entry, /ignore:\n(\s+#[^\n]*\n)*\s+- dependency-name: rocketbox-threejs\n/, `examples/${name} does not ignore rocketbox-threejs`);
@@ -288,7 +295,41 @@ test('Dependabot watches every example with a lockfile', () => {
 test('CONTRIBUTING says how to move the examples to a new release', () => {
   const contributing = read('..', 'CONTRIBUTING.md');
   assert.match(contributing, /npm install rocketbox-threejs@<version> --save-exact/);
-  for (const name of VITE_EXAMPLES) assert.ok(contributing.includes(`examples/${name}`), `examples/${name} is not named`);
+  for (const name of NPM_EXAMPLES) assert.ok(contributing.includes(`examples/${name}`), `examples/${name} is not named`);
+});
+
+test('nextjs: the wiki page shows the example\'s client component, line for line', () => {
+  const page = read('..', 'docs', 'wiki', 'Nextjs.md').replaceAll('\r\n', '\n');
+  const block = page.match(/\n`components\/AvatarViewer\.tsx`:\n\n```tsx\n([\s\S]*?)```\n/);
+  assert.ok(block, 'no code block for components/AvatarViewer.tsx in docs/wiki/Nextjs.md');
+  const component = read('nextjs', 'components', 'AvatarViewer.tsx').replaceAll('\r\n', '\n');
+  assert.equal(block[1], component, 'docs/wiki/Nextjs.md differs from the example: copy components/AvatarViewer.tsx into it');
+  // The styles it gives are the example's too.
+  const styles = page.match(/\n```css\n([\s\S]*?)```\n/);
+  assert.ok(styles && read('nextjs', 'app', 'globals.css').replaceAll('\r\n', '\n').includes(styles[1]), 'the CSS differs from app/globals.css');
+});
+
+test('nextjs: the source scripts take the loader from src/lib/, on webpack', () => {
+  const { scripts } = JSON.parse(read('nextjs', 'package.json'));
+  assert.equal(scripts['dev:source'], 'next dev --webpack');
+  assert.equal(scripts['build:source'], 'next build --webpack');
+  const config = read('nextjs', 'next.config.ts');
+  assert.match(config, /npm_lifecycle_event\?\.endsWith\(':source'\)/);
+  assert.match(config, /'\.\.\/\.\.\/src\/lib\/index\.ts'/);
+});
+
+test('nextjs: the site gets a static export under its own path, and CI opens all three builds', () => {
+  const pages = read('..', '.github', 'workflows', 'pages.yml');
+  assert.match(
+    pages,
+    /cd examples\/nextjs\n\s+npm ci [^\n]+\n\s+NEXT_PUBLIC_AVATAR_BASE="\$BASE_PATH\/" SITE_BASE_PATH="\$BASE_PATH\/examples\/nextjs" npm run build:source\n/,
+  );
+  assert.match(pages, /cp -R examples\/nextjs\/out\/\. dist\/examples\/nextjs\/\n/);
+  assert.match(read('nextjs', 'next.config.ts'), /basePath && \{ output: 'export', basePath, trailingSlash: true \}/);
+  const ci = read('..', '.github', 'workflows', 'ci.yml');
+  const step = ci.match(/\n\s+if: matrix\.example == 'nextjs'\n\s+timeout-minutes: \d+\n\s+run: \|\n([\s\S]*)$/);
+  assert.ok(step, 'no smoke test step for nextjs');
+  assert.match(step[1], /npm run build\n\s+node smoke-test\.mjs start dev\n[\s\S]*SITE_BASE_PATH=[^\n]*npm run build:source\n\s+node smoke-test\.mjs site\n/);
 });
 
 test('react-three-fiber: landscape framing is unchanged, portrait pulls back', async () => {
@@ -698,6 +739,7 @@ test('fetch-avatars: each example lists the files its code names, and its README
     'animations/rocketbox-anims-female.glb',
     'animations/rocketbox-anims-male.glb',
   ]);
+  assert.deepEqual(names('nextjs'), ['Female_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb']);
   for (const example of Object.keys(EXAMPLES)) {
     assert.match(read(example, 'README.md'), new RegExp(`node \\.\\./fetch-avatars\\.mjs ${example}`), `${example}: README does not start with the fetch command`);
     assert.match(read(example, 'README.md'), /\?base=https:\/\/ch-bas\.github\.io\/rocketbox-threejs\//, `${example}: README does not show the ?base= shortcut`);

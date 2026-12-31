@@ -130,6 +130,7 @@ CI runs these tests on every push and pull request (`.github/workflows/ci.yml`).
 node --test examples/examples.test.mjs                            # dependencies, workflows, staged copies of the plain examples
 node --test examples/react-avatar-table/avatar-manifest.test.mjs  # the avatar table's dev server: its avatar list and its 404s
 (cd examples/react-avatar-table && npm ci && npm test)            # all the avatar table's tests, with its own Vite and React
+(cd examples/nextjs && npm ci && npm run build && node smoke-test.mjs) # the Next.js example in headless Chromium
 node --test examples/face-tracking/framing.test.mjs               # the face tracking example's camera framing
 ```
 
@@ -262,10 +263,10 @@ A release of the avatar files alone, with no new npm package, is the exception: 
 
 ### The examples after a release
 
-After `npm publish` of a new `rocketbox-threejs` version, move the three Vite examples (`examples/vite-library`, `examples/react-three-fiber` and `examples/react-avatar-table`) to it. Each pins the published version in its `package.json` and lockfile, so that it runs from a fresh clone:
+After `npm publish` of a new `rocketbox-threejs` version, move the three Vite examples (`examples/vite-library`, `examples/react-three-fiber` and `examples/react-avatar-table`) and `examples/nextjs` to it. Each pins the published version in its `package.json` and lockfile, so that it runs from a fresh clone:
 
 ```bash
-for name in vite-library react-three-fiber react-avatar-table; do
+for name in vite-library react-three-fiber react-avatar-table nextjs; do
   (cd examples/$name && npm install rocketbox-threejs@<version> --save-exact)
 done
 node --test examples/examples.test.mjs
@@ -273,9 +274,9 @@ node --test examples/examples.test.mjs
 
 `examples/cdn-library` has no `package.json`: it takes the loader from jsDelivr, at the same version. Change it by hand in three places: the `rocketbox-threejs@<version>` address in the import map of `examples/cdn-library/index.html`, the "pinned to" text in `examples/cdn-library/README.md`, and the `rocketbox-threejs` line under Versions in `examples/README.md`. The test above fails while the three disagree with the Vite examples, and `node scripts/check-release.mjs` fails on an import map that was left behind.
 
-Commit the three `package.json` and `package-lock.json` files with those three. The Vite examples on the site do not wait for this: the Pages workflow builds them on the repository's `src/lib/` (`--mode source`). The `cdn-library` page on the site is the committed file, so it runs the new version only after this pull request is deployed.
+Commit the four `package.json` and `package-lock.json` files with those three. The Vite and Next.js examples on the site do not wait for this: the Pages workflow builds them on the repository's `src/lib/` (`--mode source`, `build:source`). The `cdn-library` page on the site is the committed file, so it runs the new version only after this pull request is deployed.
 
-When three.js moves in the `package.json` of the three Vite examples, move it by hand where Dependabot cannot: both three.js addresses in the import maps of `examples/plain-html/index.html`, `examples/cdn-library/index.html` and `examples/face-tracking/index.html`, `threeOrigin` in `examples/face-tracking/smoke.mjs`, the "pinned to" text in the READMEs of `plain-html` and `cdn-library`, and the three.js version under Versions in `examples/README.md` and in the READMEs of the Vite examples that name it. `node --test examples/examples.test.mjs` fails and names the file when an import map, `smoke.mjs` or `examples/README.md` was left behind.
+When three.js moves in the `package.json` of the three Vite examples and `examples/nextjs`, move it by hand where Dependabot cannot: both three.js addresses in the import maps of `examples/plain-html/index.html`, `examples/cdn-library/index.html` and `examples/face-tracking/index.html`, `threeOrigin` in `examples/face-tracking/smoke.mjs`, the "pinned to" text in the READMEs of `plain-html` and `cdn-library`, and the three.js version under Versions in `examples/README.md` and in the READMEs of the Vite examples that name it. `node --test examples/examples.test.mjs` fails and names the file when an import map, `smoke.mjs` or `examples/README.md` was left behind.
 
 ## Licence
 

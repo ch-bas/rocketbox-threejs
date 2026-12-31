@@ -12,7 +12,7 @@ import { test } from 'node:test';
 const here = import.meta.dirname;
 const read = (...parts) => readFileSync(join(here, ...parts), 'utf8');
 
-const EXAMPLES = ['plain-html', 'cdn-library', 'vite-library', 'react-three-fiber', 'face-tracking', 'react-avatar-table'];
+const EXAMPLES = ['plain-html', 'cdn-library', 'vite-library', 'react-three-fiber', 'nextjs', 'face-tracking', 'react-avatar-table'];
 
 test('the demo has an SVG favicon from the brand mark, copied to the site root', () => {
   const favicon = read('favicon.svg');
@@ -33,7 +33,8 @@ test('the 404 page is in the site look and links to the gallery and the examples
   assert.match(page, /href="\/rocketbox-threejs\/#examples">Examples</);
 });
 
-for (const name of EXAMPLES) {
+// The Next.js example has no index.html: its layout is checked below.
+for (const name of EXAMPLES.filter((name) => name !== 'nextjs')) {
   test(`${name}: a description, the favicon, and a link back to the demo and its source`, () => {
     const index = read('..', 'examples', name, 'index.html');
     assert.match(index, /<meta name="description" content="[^"]+" \/>/);
@@ -50,6 +51,17 @@ for (const name of EXAMPLES) {
     }
   });
 }
+
+test('nextjs: a description, the favicon, and a link back to the demo and its source', () => {
+  const layout = read('..', 'examples', 'nextjs', 'app', 'layout.tsx');
+  assert.match(layout, /description: '[^']+'/);
+  // Next.js links app/icon.svg by itself, under the example's own path.
+  assert.equal(read('..', 'examples', 'nextjs', 'app', 'icon.svg'), read('favicon.svg'));
+  assert.match(layout, /href="https:\/\/ch-bas\.github\.io\/rocketbox-threejs\/">rocketbox-threejs demo</);
+  assert.ok(layout.includes('https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/nextjs'), 'no source link');
+  assert.match(layout, /<main>/);
+  assert.match(layout, /<h1>/);
+});
 
 test('react-avatar-table: small screens hide only the FrontFamily note, not the way back', () => {
   const styles = read('..', 'examples', 'react-avatar-table', 'src', 'styles.css');

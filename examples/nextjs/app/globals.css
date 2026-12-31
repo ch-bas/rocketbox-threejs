@@ -1,0 +1,20 @@
+body {
+  margin: 0;
+  background: #1f232b;
+  color: #eee;
+  font: 14px system-ui, sans-serif;
+}
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+}
+h1 { margin: 0 0 6px; font-size: 15px; }
+nav { display: flex; gap: 12px; }
+a { color: #f3b04a; }
+code { overflow-wrap: anywhere; }
+.back { font-size: 12px; }
+
+/* The canvas fills the viewer and does not take part in its size. */
+.viewer { position: relative; height: 70vh; isolation: isolate; }
+.viewer canvas { position: absolute; inset: 0; z-index: -1; }

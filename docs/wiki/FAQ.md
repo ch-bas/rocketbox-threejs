@@ -105,6 +105,10 @@ export function RocketboxAvatar({ id }: { id: string }) {
 
 If you load through drei's `useGLTF` instead, the glTF is cached and shared. Do not hand that cached scene to `avatarFromGltf`: it takes ownership of the glTF's resources, and the avatar's `dispose()` would free what the cache, and every component that took the scene from it, still use. Clips still play on it: make a `SkeletonUtils.clone` of the cached scene per person and give that to `new AvatarAnimator(copy)`; `clipSkeletonFor(copy)` and `clips.clipFor('idle', copy)` take it too. On unmount, call `skeleton.dispose()` on the clone's skinned meshes, or each mount leaves its bone textures on the GPU. The [React Three Fiber example's README](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/react-three-fiber#with-dreis-usegltf-instead) has the whole component.
 
+## Does it work with server rendering?
+
+Yes. The package can be imported on the server, where `avatarUrl()` works too; `loadAvatar` and `loadClipSet` need a browser, so call them in an effect. For Next.js, the page [Next.js](Nextjs) has a client component to copy, with its clean-up.
+
 ## Why does `getBone('Bip01')` return `undefined`?
 
 `Bip01` is the root node of the converted file, a plain `Object3D`, not a bone; the bones start at `Bip01 Pelvis`. Use `avatar.scene.getObjectByName('Bip01')`. See [[Rig and animation]].

@@ -7,4 +7,8 @@ dist/
 CLAUDE.md
 examples/**/node_modules/
 examples/**/dist/
+examples/nextjs/.next/
+examples/nextjs/next-env.d.ts
+# written by `next dev`
+examples/nextjs/AGENTS.md
 examples/**/avatars/

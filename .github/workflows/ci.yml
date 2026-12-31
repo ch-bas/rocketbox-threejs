@@ -59,16 +59,19 @@ jobs:
       - name: Build
         run: npm run build --workspace rocketbox-threejs
 
-  # Each Vite example from its own lockfile, as a fresh clone installs it:
-  # on the published rocketbox-threejs its package.json pins (build), then on
-  # this commit's src/lib/ (build:source, which the Pages workflow uses).
+  # Each Vite example, and the Next.js one, from its own lockfile, as a fresh
+  # clone installs it: on the published rocketbox-threejs its package.json pins
+  # (build), then on this commit's src/lib/ (build:source, which the Pages
+  # workflow uses).
   examples:
     name: Example (${{ matrix.example }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        example: [vite-library, react-three-fiber, react-avatar-table]
+        example: [vite-library, react-three-fiber, react-avatar-table, nextjs]
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
     defaults:
       run:
         working-directory: examples/${{ matrix.example }}
@@ -79,8 +82,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          # The root lockfile too: the vite-library job installs the
-          # repository's tools for its renderer smoke test.
+          # The root lockfile too: the vite-library and nextjs jobs install
+          # the repository's tools for their browser smoke tests.
           cache-dependency-path: |
             examples/${{ matrix.example }}/package-lock.json
             package-lock.json
@@ -109,19 +112,19 @@ jobs:
       # --no-webgpu hides WebGPU and ?renderer=webgpu tests WebGPURenderer's
       # WebGL 2 fallback. The WebGPU backend is checked locally, on a GPU,
       # with --require-webgpu.
-      - name: Install the repository's tools (renderer smoke test)
-        if: matrix.example == 'vite-library'
+      - name: Install the repository's tools (browser smoke tests)
+        if: matrix.example == 'vite-library' || matrix.example == 'nextjs'
         working-directory: .
         run: npm ci --no-audit --no-fund
 
       - name: Playwright version
-        if: matrix.example == 'vite-library'
+        if: matrix.example == 'vite-library' || matrix.example == 'nextjs'
         id: playwright
         working-directory: .
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache the Playwright browser
-        if: matrix.example == 'vite-library'
+        if: matrix.example == 'vite-library' || matrix.example == 'nextjs'
         id: browser-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -129,7 +132,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
 
       - name: Download the Playwright browser
-        if: matrix.example == 'vite-library' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: (matrix.example == 'vite-library' || matrix.example == 'nextjs') && steps.browser-cache.outputs.cache-hit != 'true'
         working-directory: .
         run: npx playwright install chromium --only-shell
 
@@ -137,3 +140,16 @@ jobs:
         if: matrix.example == 'vite-library'
         timeout-minutes: 10
         run: node smoke-test.mjs --no-webgpu
+
+      # nextjs in headless Chromium: the build on the published package, the dev
+      # server (React StrictMode runs effects twice only there), then the static
+      # export the Pages workflow deploys, on this commit's src/lib/. Each checks
+      # that a change of route frees the avatar.
+      - name: Next.js smoke test (StrictMode, changes of route)
+        if: matrix.example == 'nextjs'
+        timeout-minutes: 10
+        run: |
+          npm run build
+          node smoke-test.mjs start dev
+          NEXT_PUBLIC_AVATAR_BASE=/rocketbox-threejs/ SITE_BASE_PATH=/rocketbox-threejs/examples/nextjs npm run build:source
+          node smoke-test.mjs site

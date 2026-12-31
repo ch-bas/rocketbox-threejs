@@ -156,7 +156,7 @@ The source FBX files of these clips are 133.8 MB, so the glTF files are 48 times
 
 ## Quick start
 
-Runnable examples to copy from are in [`examples/`](examples/): a single HTML file without a build step, the loader from a CDN through an import map (also without a build step), the loader with Vite (a crowd with two levels of detail), React Three Fiber, MediaPipe face tracking, and an avatar table built with FrontFamily next to a three.js viewer ([`examples/react-avatar-table/`](examples/react-avatar-table/)). You can also [try them live on the demo site](https://ch-bas.github.io/rocketbox-threejs/#examples).
+Runnable examples to copy from are in [`examples/`](examples/): a single HTML file without a build step, the loader from a CDN through an import map (also without a build step), the loader with Vite (a crowd with two levels of detail), React Three Fiber, Next.js (explained on [its wiki page](docs/wiki/Nextjs.md)), MediaPipe face tracking, and an avatar table built with FrontFamily next to a three.js viewer ([`examples/react-avatar-table/`](examples/react-avatar-table/)). You can also [try them live on the demo site](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Install the loader from npm; three.js is a peer dependency. The package is ESM-only (there is no CommonJS build), so load it with `import`, or with `require()` on Node 22.12+ and 20.19+; on older versions use `await import('rocketbox-threejs')`:
 
@@ -450,7 +450,7 @@ pipeline/   download (download.mjs), Blender conversion (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        the rocketbox-threejs loader: lib/ (source), test/ (Vitest)
 demo/       a Vite page to browse the converted avatars
-examples/   runnable examples: plain HTML, loader from a CDN, Vite, React Three Fiber, face tracking, avatar table
+examples/   runnable examples: plain HTML, loader from a CDN, Vite, React Three Fiber, Next.js, face tracking, avatar table
 docs/       phase reports, the upstream catalogue, the API reference
 cache/      downloaded sources (not committed)
 out/        build output: .glb files, thumbs/, animations/, raw/, report.json,
