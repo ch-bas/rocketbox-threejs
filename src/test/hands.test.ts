@@ -188,6 +188,23 @@ describe('attachToHand', () => {
     expect(() => attachToHand(new Group(), new Object3D(), 'right')).toThrow(/no Bip01 R Hand bone/);
   });
 
+  it('refuses a non-Object3D object (glTF, undefined, null, string) without adding a holder', () => {
+    const { root, hands } = rig();
+    const before = hands.right.children.length;
+    const gltf = { scene: new Group() } as unknown as Object3D;
+    expect(() => attachToHand(root, gltf, 'right')).toThrow(TypeError);
+    expect(() => attachToHand(root, gltf, 'right')).toThrow(/attachToHand/);
+    expect(() => attachToHand(root, gltf, 'right')).toThrow(/pass gltf\.scene/);
+    expect(() => attachToHand(root, undefined as unknown as Object3D, 'right')).toThrow(TypeError);
+    expect(() => attachToHand(root, undefined as unknown as Object3D, 'right')).toThrow(/attachToHand.*undefined/);
+    expect(() => attachToHand(root, null as unknown as Object3D, 'right')).toThrow(TypeError);
+    expect(() => attachToHand(root, null as unknown as Object3D, 'right')).toThrow(/attachToHand.*null/);
+    expect(() => attachToHand(root, 'cup' as unknown as Object3D, 'right')).toThrow(TypeError);
+    expect(() => attachToHand(root, 'cup' as unknown as Object3D, 'right')).toThrow(/attachToHand.*string/);
+    expect(hands.right.children).toHaveLength(before);
+    expect(root.getObjectByName('right hand prop')).toBeUndefined();
+  });
+
   it('refuses a malformed, incomplete, null, or non-finite grip without attaching', () => {
     const { root } = rig();
     const bad = (grip: unknown) => () => attachToHand(root, new Object3D(), 'right', grip as HandGrip);

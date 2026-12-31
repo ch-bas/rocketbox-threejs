@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `attachToHand` throws a `TypeError` naming `attachToHand` when `object` is not an `Object3D` (hinting `pass gltf.scene` for a glTF wrapper) instead of leaving an empty holder on the hand bone.
+
 ## [0.3.1] - 2026-12-30
 
 Fixes and documentation after 0.3.0, nearly all from outside contributors, and one new example: the loader from a CDN in a single HTML file. The demo's Copy link keeps the Loop switch and the picked expression, a failed animation load keeps its message, and `fetch-avatars` explains a wrong `--base`. The library's API is unchanged.

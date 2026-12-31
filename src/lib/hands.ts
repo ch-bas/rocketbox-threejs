@@ -1,5 +1,5 @@
 import { type AnimationClip, Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
-import { avatarScene, type AvatarTarget } from './avatar-target.js';
+import { avatarScene, type AvatarTarget, describeValue, isObject3D } from './avatar-target.js';
 import { markHandHolder } from './hand-holders.js';
 import { boneKey } from './names.js';
 
@@ -134,15 +134,20 @@ function isFiniteVec3(value: unknown): value is readonly [number, number, number
  * Returns `detach`: it takes the object out of the hand and removes the
  * holder, leaving the avatar as it was. The object is not disposed: the
  * caller owns it. Calling `detach` twice, or after the object was moved
- * elsewhere, does nothing to the object. Throws when the avatar has no such
- * hand bone, and a `RangeError` for an unknown hand or grip name, `null`, or
- * a `HandGrip` whose `position` or `rotation` is not an array of three finite
- * numbers.
+ * elsewhere, does nothing to the object. Throws a `TypeError` when `object`
+ * is not an `Object3D` (for example a glTF wrapper), when the avatar has no
+ * such hand bone, and a `RangeError` for an unknown hand or grip name, `null`,
+ * or a `HandGrip` whose `position` or `rotation` is not an array of three
+ * finite numbers.
  *
  * `avatar.clone()` leaves held objects out: attach to each copy with an
  * object of its own.
  */
 export function attachToHand(avatar: AvatarTarget, object: Object3D, hand: Hand, grip?: Grip | HandGrip): () => void {
+  if (!isObject3D(object)) {
+    const hint = object && typeof object === 'object' && 'scene' in object ? '; pass gltf.scene' : '';
+    throw new TypeError(`rocketbox-threejs: attachToHand expected an Object3D, got ${describeValue(object)}${hint}`);
+  }
   if (!Object.hasOwn(SIDE, hand)) throw new RangeError(`rocketbox-threejs: unknown hand ${JSON.stringify(hand)}`);
   if (typeof grip === 'string' && !Object.hasOwn(HAND_GRIPS, grip)) {
     throw new RangeError(`rocketbox-threejs: unknown grip ${JSON.stringify(grip)}`);
