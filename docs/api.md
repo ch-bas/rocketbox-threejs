@@ -442,7 +442,7 @@ class FaceExpression {
 }
 ```
 
-Sets an expression on one avatar. It writes only the shapes the expression uses, so visemes from lip sync, blinks and your own `setMorph` calls on other shapes keep their values. `fading` is `true` while a fade runs.
+Sets an expression on one avatar. It writes only the shapes the expression uses, so visemes from lip sync, blinks and your own `setMorph` calls on other shapes keep their values. `fading` is `true` while a fade runs. The constructor takes an `Avatar`, checked by shape (`morphs`, `getMorph` and `setMorph`), so an avatar from a second copy of the package still works. Anything else, including `avatar.scene`, throws a `TypeError` that names `FaceExpression` and what it got.
 
 #### `set(expression, options?)`
 

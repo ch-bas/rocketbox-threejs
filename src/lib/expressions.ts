@@ -11,6 +11,30 @@ export interface ExpressionSetOptions {
   fade?: number;
 }
 
+/** An avatar, including one from another copy of the package: face shapes are read and written by name. */
+function faceAvatar(value: unknown): Avatar {
+  const avatar = value as { morphs?: { has?: unknown }; getMorph?: unknown; setMorph?: unknown } | null;
+  if (
+    avatar &&
+    typeof avatar.morphs?.has === 'function' &&
+    typeof avatar.getMorph === 'function' &&
+    typeof avatar.setMorph === 'function'
+  ) {
+    return value as Avatar;
+  }
+  throw new TypeError(
+    `rocketbox-threejs: new FaceExpression expected an Avatar, got ${describeFaceArg(value)}; pass the avatar that loadAvatar returned`,
+  );
+}
+
+/** What the constructor was given, in the same words the other entry points use. */
+function describeFaceArg(value: unknown): string {
+  if (typeof value === 'string') return `the string "${value}"`;
+  if (value === null) return 'null';
+  if (typeof value === 'object' && (value as { isObject3D?: unknown }).isObject3D === true) return 'an Object3D';
+  return typeof value;
+}
+
 /** One weight on both sides of an ARKit left/right pair: `both(44, 'MouthSmile', 1)` is `AK_44_MouthSmileLeft` and `AK_45_MouthSmileRight`. */
 const both = (n: number, shape: string, weight: number): Record<string, number> => ({
   [`AK_${n < 10 ? '0' : ''}${n}_${shape}Left`]: weight,
@@ -105,7 +129,7 @@ export class FaceExpression {
   };
 
   constructor(avatar: Avatar) {
-    this.avatar = avatar;
+    this.avatar = faceAvatar(avatar);
   }
 
   /** True while a fade is running. */

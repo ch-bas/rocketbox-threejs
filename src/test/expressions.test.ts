@@ -53,6 +53,34 @@ describe('EXPRESSIONS', () => {
 });
 
 describe('FaceExpression', () => {
+  it('refuses a constructor argument that is not an avatar, and names what it got', () => {
+    const scene = { isObject3D: true };
+    const cases: [unknown, string][] = [
+      [scene, 'an Object3D'],
+      [undefined, 'undefined'],
+      ['Female_Adult_01', 'the string "Female_Adult_01"'],
+    ];
+    for (const [value, got] of cases) {
+      let error: unknown;
+      try {
+        new FaceExpression(value as Avatar);
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error, String(got)).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toBe(
+        `rocketbox-threejs: new FaceExpression expected an Avatar, got ${got}; pass the avatar that loadAvatar returned`,
+      );
+    }
+  });
+
+  it('still takes an avatar-shaped object from another copy of the package', () => {
+    const foreign = midFace();
+    const face = new FaceExpression(foreign);
+    face.set('happy', { fade: 0 });
+    expect(foreign.getMorph('AK_44_MouthSmileLeft')).toBe(EXPRESSIONS.happy.AK_44_MouthSmileLeft);
+  });
+
   it('sets every named expression on a mid face, and only its shapes', () => {
     for (const name of NAMES) {
       const avatar = midFace();
