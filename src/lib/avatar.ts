@@ -447,7 +447,7 @@ export async function loadAvatar(source: string | AvatarRef, options: LoadAvatar
  * `attachToHand` put in a hand is left out of the copy: it is taken out
  * after cloning, since SkeletonUtils walks both trees in step.
  */
-function cloneScene(source: Object3D): Object3D {
+export function cloneScene(source: Object3D): Object3D {
   const clone = cloneSkinned(source);
   const held: Object3D[] = [];
   const walk = (a: Object3D, b: Object3D | undefined) => {

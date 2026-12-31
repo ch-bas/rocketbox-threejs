@@ -37,6 +37,7 @@ import {
 `three` (r160 or later) is a peer dependency. The package is ES modules only and declares `sideEffects: false`, so a bundler can drop the exports you do not import. Importing the package compiles nothing: three's `MeshoptDecoder`, whose module instantiates its WebAssembly decoder as soon as it is loaded, is loaded with a dynamic `import()` the first time the default loader decodes a compressed file.
 
 - [Loading](#loading): `loadAvatar`, `avatarFromGltf`, `avatarUrl`, `defaultAvatarLoader`
+- [React Three Fiber](#react-three-fiber) with `useAvatar` and `useAvatarAnimator`
 - [`Avatar`](#avatar)
 - [`AvatarAnimator`](#avataranimator)
 - [Face expressions](#face-expressions): `FaceExpression`, `EXPRESSIONS`
@@ -161,6 +162,25 @@ function defaultAvatarLoader(): GLTFLoader;
 ```
 
 The loader `loadAvatar` and `loadClipSet` use when none is given: one shared `GLTFLoader` with a meshopt decoder set. It is created on first use. The decoder set on it is a stand-in that loads three's `MeshoptDecoder` on first use, so `loader.meshoptDecoder` is not three's object; compare against `MeshoptDecoder` itself only after setting that decoder yourself.
+
+## React Three Fiber
+
+The optional `rocketbox-threejs/r3f` entry needs React 19 and `@react-three/fiber` 9. Use it under a `Canvas`, a Suspense boundary for loading and an error boundary for a failed load. See the [working example](../examples/react-three-fiber/).
+
+```jsx
+import { useAvatar, useAvatarAnimator } from 'rocketbox-threejs/r3f';
+
+function Person({ url }) {
+  const avatar = useAvatar(url);
+  const animator = useAvatarAnimator(avatar);
+  // Play a clip in an effect when animator is ready.
+  return avatar ? <primitive object={avatar.scene} dispose={null} /> : null;
+}
+```
+
+`useAvatar(url)` suspends on Fiber's `useLoader` with `defaultAvatarLoader()`. It returns `null` until the layout effect creates a copy. Each mounted caller gets its own bones and face weights. Changing the URL or unmounting releases that copy. The last copy frees the shared GPU resources and leaves the decoded images open for Fiber's cached glTF. The cache can finish an earlier request without replacing the current avatar.
+
+`useAvatarAnimator(avatar)` accepts that nullable result. It returns `null` until it has bound an animator to the current copy, then advances the mixer on each frame and disposes it when the avatar changes or goes away. Call both hooks unconditionally. Leave disposal and `update` to them.
 
 ## `Avatar`
 

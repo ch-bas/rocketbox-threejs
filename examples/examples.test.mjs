@@ -343,14 +343,14 @@ test('react-three-fiber: every person plays a clip through an animator updated i
   const app = read('react-three-fiber', 'src', 'App.jsx');
   const person = app.match(/\nfunction Person\([\s\S]*?\n\}\n/);
   assert.ok(person, 'Person was not found in App.jsx');
-  // Made and disposed in one effect, so StrictMode's second run leaves no animator behind.
-  const effect = person[0].match(/useEffect\(\(\) => \{\n\s+if \(!avatar\) return;\n\s+const made = new AvatarAnimator\(avatar\);[\s\S]*?\n {2}\}, \[([^\]]*)\]\);/);
-  assert.ok(effect, 'no effect makes the AvatarAnimator');
-  assert.match(effect[0], /loadClipSet\(url, \{ signal: abort\.signal \}\)/);
-  assert.match(effect[0], /made\.play\(found\)/);
-  assert.match(effect[0], /return \(\) => \{\n\s+abort\.abort\(\);\n\s+made\.dispose\(\);/);
-  assert.deepEqual(effect[1].split(', '), ['avatar', 'clip', 'blinkOffset']);
-  assert.match(person[0], /useFrame\(\(\{ clock \}, delta\) => \{\n\s+if \(!avatar\) return;\n\s+animator\.current\?\.update\(delta\);/);
+  assert.match(app, /import \{ useAvatar, useAvatarAnimator \} from 'rocketbox-threejs\/r3f'/);
+  assert.match(person[0], /const avatar = useAvatar\(url\)/);
+  assert.match(person[0], /const animator = useAvatarAnimator\(avatar\)/);
+  assert.match(person[0], /loadClipSet\(url, \{ signal: abort\.signal \}\)/);
+  assert.match(person[0], /animator\.play\(found\)/);
+  assert.match(person[0], /return \(\) => abort\.abort\(\);/);
+  assert.doesNotMatch(person[0], /animator\.update\(/, 'the hook already advances the mixer');
+  assert.match(person[0], /dispose=\{null\}/);
   // Nobody is left in the rest pose: each <Person> names its clip.
   const people = app.match(/<Person [^\n]*\/>/g) ?? [];
   assert.equal(people.length, 3);
@@ -358,7 +358,7 @@ test('react-three-fiber: every person plays a clip through an animator updated i
   // The README shows the same calls, and the drei route with its clean-up.
   const readme = read('react-three-fiber', 'README.md');
   assert.match(readme, /\n## Playing a clip\n/);
-  assert.match(readme, /useFrame\(\(_, delta\) => animator\.current\?\.update\(delta\)\);/);
+  assert.match(readme, /useAvatarAnimator\(avatar\)/);
   const drei = readme.slice(readme.indexOf("\n## With drei's `useGLTF` instead\n"));
   assert.match(drei, /const copy = clone\(gltf\.scene\);/);
   assert.match(drei, /const made = new AvatarAnimator\(copy\);/);
@@ -649,7 +649,9 @@ test('react-three-fiber: the panel shows a status line while the avatars load, h
   assert.ok(status.index > app.indexOf('id="shown"'), 'the status line comes before the controls');
   assert.ok(status.index < app.indexOf('{failureLine && ('), 'the status line comes after the failure line');
   assert.match(read('react-three-fiber', 'index.html'), /\.panel \.status:empty \{ margin: 0; \}/);
-  assert.match(app, /const loading = !\(female && male\) && !femaleFailedUrl && !maleFailedUrl;/);
+  assert.match(app, /const loading = female === 'loading' \|\| male === 'loading';/);
+  assert.match(app, /<Suspense fallback=\{null\}>/);
+  assert.match(app, /onStatus\('failed'\)/);
   assert.match(app, /onLoadingChange\(loading\)/);
   assert.match(app, /onLoadingChange\(false\)/);
 });
