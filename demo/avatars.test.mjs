@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { ANNOUNCE_DELAY_MS, announce } from './avatars.js';
+import { ANNOUNCE_DELAY_MS, announce, displayName, facets } from './avatars.js';
 import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, STEP_BURST_DELAY_MS, STEP_LOAD_DELAY_MS, createLatestScheduler, animParams, copyFallbackHint, faceWeights, filterAvatars, groupMorphs, loadingFraction, lodNote, lodSummary, mergeAvatars, morphLabel, paramOff, pageMeta, resolveRequest, snippet, threeSnippet, viewFor } from './avatars.js';
 const catalog = [
   { id: 'Female_Adult_01', category: 'adults', gender: 'female', age: 'adult', profession: null },
@@ -18,6 +18,48 @@ const report = {
     { name: 'Chef_Female_09', category: 'Professions', lods: lods('low') },
   ],
 };
+
+test('displayName replaces every underscore', () => {
+  assert.equal(displayName('Business_Female_01'), 'Business Female 01');
+});
+
+test('mergeAvatars skips entries without a converted level', () => {
+  assert.deepEqual(mergeAvatars(catalog, { avatars: [{ name: 'Police_Male_01', lods: {} }] }), []);
+});
+
+test('mergeAvatars orders levels independently of the report', () => {
+  const entry = { name: 'Police_Male_01', lods: lods('full', 'low', 'mid', 'high') };
+  assert.deepEqual(mergeAvatars(catalog, { avatars: [entry] })[0].lods, ['high', 'mid', 'low', 'full']);
+});
+
+test('facets sorts professions alphabetically', () => {
+  assert.deepEqual(facets(mergeAvatars(catalog, report)).profession, ['Chef', 'Police']);
+});
+
+test('mergeAvatars infers child age for an uncatalogued avatar', () => {
+  const entry = { name: 'Female_Child_02', lods: lods('mid') };
+  assert.equal(mergeAvatars(catalog, { avatars: [entry] })[0].age, 'child');
+});
+
+test('pageMeta escapes reserved characters in the canonical avatar ID', () => {
+  const { canonical } = pageMeta({ id: 'A&B #1', name: 'A&B #1' });
+  assert.equal(new URL(canonical).search, '?avatar=A%26B%20%231');
+});
+
+test('faceWeights restores HB shapes from the address', () => {
+  const weights = faceWeights(new URLSearchParams('HB_01_TongueOut=0.5'));
+  assert.equal(weights.get('HB_01_TongueOut'), 0.5);
+});
+
+test('compact lodSummary uses the singular for one shape', () => {
+  assert.equal(lodSummary({ morphTargets: 1 }, { compact: true }), '1 shape');
+});
+
+test('lodNote compares triangle counts even when full adds shapes at the same texture size', () => {
+  const mid = { textures: [{ width: 1024 }], triangles: 100, morphTargets: 2 };
+  const full = { ...mid, triangles: 120, morphTargets: 3 };
+  assert.match(lodNote({ mid, full }, 'full'), /120 triangles \(mid: 100\)/);
+});
 
 test('mergeAvatars keeps only converted avatars, in catalogue order, with metadata', () => {
   const avatars = mergeAvatars(catalog, report);
